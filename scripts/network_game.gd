@@ -87,6 +87,8 @@ var send_timer := 0.0
 var sequence := 0
 var status: Label
 var web_room_panel: PanelContainer
+var web_connection_failed := false
+var web_keyboard_look_used := false
 var performance_monitor: Label
 const RoyaleHUD := preload("res://scripts/royale_hud.gd")
 var royale_hud: RoyaleHUD
@@ -303,6 +305,7 @@ func _ready() -> void:
 			get_tree().quit(1)
 		else:
 			connection_message = "Error al iniciar conexion: %s" % error_string(error)
+			web_connection_failed = true
 		return
 	if server_mode and private_requested and not web_transport:
 		var relay := PRIVATE_ROOM_RELAY.new()
@@ -358,6 +361,8 @@ func build_hud() -> void:
 		canvas.add_child(web_room_panel)
 		web_room_panel.start_requested.connect(func(): request_start.rpc_id(1))
 		web_room_panel.bots_requested.connect(func(): request_toggle_bots.rpc_id(1))
+		web_room_panel.retry_requested.connect(_retry_web_room)
+		web_room_panel.leave_requested.connect(_return_to_bastion)
 	result_overlay = load("res://scripts/match_result_overlay.gd").new()
 	canvas.add_child(result_overlay)
 	result_overlay.action_requested.connect(_on_result_action)
@@ -589,6 +594,7 @@ func _connected_to_server() -> void:
 	if credentials.has("error"):
 		profile_status_message = str(credentials.error)
 		connection_message = profile_status_message
+		web_connection_failed = true
 		push_warning(profile_status_message)
 		return
 	var player_id := str(credentials.get("player_id", ""))
@@ -599,6 +605,7 @@ func _connected_to_server() -> void:
 func _connection_failed() -> void:
 	connected = false
 	connection_message = "No se pudo conectar al servidor."
+	web_connection_failed = true
 	push_warning(connection_message)
 
 
@@ -618,7 +625,20 @@ func _server_disconnected() -> void:
 	if royale_hud != null and royale_hud.map_open:
 		royale_hud.toggle_map()
 	connection_message = "Servidor desconectado. ESC para volver al lobby y reintentar."
+	web_connection_failed = true
 	push_warning(connection_message)
+
+
+func _retry_web_room() -> void:
+	var error := get_tree().reload_current_scene()
+	if error != OK:
+		push_error("No se pudo reintentar la conexión: %s" % error_string(error))
+
+
+func _return_to_bastion() -> void:
+	var error := get_tree().change_scene_to_file("res://scenes/main_menu.tscn")
+	if error != OK:
+		push_error("No se pudo volver al menu: %s" % error_string(error))
 
 
 func _input(event: InputEvent) -> void:
@@ -903,6 +923,7 @@ func receive_profile_auth(success: bool, message: String, player_id: String, tok
 		profile_authenticated = false
 		profile_status_message = message
 		connection_message = "Perfil no disponible: %s" % message
+		web_connection_failed = true
 		if profile_overlay != null:
 			profile_overlay.set_status(message, true)
 		return
@@ -3160,9 +3181,7 @@ func _on_result_action(action: String) -> void:
 				result_overlay.visible = false
 				result_overlay_state = ""
 		"menu":
-			var error := get_tree().change_scene_to_file("res://scenes/main_menu.tscn")
-			if error != OK:
-				push_error("No se pudo volver al menu: %s" % error_string(error))
+			_return_to_bastion()
 
 
 func cycle_spectator_target() -> void:
@@ -3253,7 +3272,10 @@ func _process(delta: float) -> void:
 	if not connected:
 		status.text = connection_message
 	if web_room_panel != null:
-		web_room_panel.visible = connected and profile_authenticated and phase == "lobby" and not _blocks_combat_input()
+		var waiting_for_profile := not connected or not profile_authenticated
+		if waiting_for_profile:
+			web_room_panel.update_connection(connection_message, web_connection_failed)
+		web_room_panel.visible = (waiting_for_profile or phase == "lobby") and not _blocks_combat_input()
 
 	for id in actors:
 		if reference_mode:
@@ -3267,6 +3289,11 @@ func _process(delta: float) -> void:
 			actor.position = actor.position.lerp(snapshots[id].position, minf(delta * 16.0, 1.0))
 			actor.velocity = (actor.position - previous_position) / delta if delta > 0.0 else Vector2.ZERO
 			actor.update_visual(delta)
+	if OS.has_feature("web") and connected and phase in ["playing", "deployment"] and modern_view != null and not _blocks_combat_input():
+		var look := Input.get_vector("ui_left", "ui_right", "ui_up", "ui_down")
+		if look != Vector2.ZERO:
+			web_keyboard_look_used = true
+			modern_view.look_relative(look * (1.7 * delta))
 	var followed := 1 if reference_mode else (multiplayer.get_unique_id() if connected else 0)
 	if snapshots.has(followed) and not snapshots[followed].alive:
 		if spectator_target == 0 or not snapshots.get(spectator_target, {}).get("alive", false):
@@ -3292,6 +3319,8 @@ func _process(delta: float) -> void:
 			help_text = nearby_loot_text(own.position, height)
 			if blackout_active and own.position.distance_to(IronDistrict.GENERATOR) <= 45.0 and ROYALE_PHYSICS.can_reach(own.position, height, IronDistrict.GENERATOR, blackout_door_locked):
 				help_text = "E: RESTAURAR GENERADOR"
+		if OS.has_feature("web") and phase == "playing" and own.get("alive", false) and not _blocks_combat_input() and not web_keyboard_look_used and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+			help_text = "HAZ CLIC O USA LAS FLECHAS PARA APUNTAR"
 		var hud_player := own.duplicate()
 		var local_actor: NetworkOperator = actors.get(followed)
 		if local_actor != null and own.get("alive", false):
@@ -3302,6 +3331,8 @@ func _process(delta: float) -> void:
 		status.visible = not showing_results and (not royale_hud.visible or (
 			not royale_hud.map_open and (phase == "deployment" or not own.get("alive", false))
 		))
+	if web_room_panel != null and web_room_panel.visible and (not connected or not profile_authenticated):
+		status.hide()
 	if crosshair != null and DisplayServer.get_name() != "headless":
 		var active := connected and phase in ["playing", "deployment"] and not _blocks_combat_input()
 		crosshair.visible = active and phase == "playing" and bool(snapshots.get(followed, {}).get("alive", false))

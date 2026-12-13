@@ -2,6 +2,8 @@ extends PanelContainer
 
 signal start_requested
 signal bots_requested
+signal retry_requested
+signal leave_requested
 
 const FONT := preload("res://assets/fonts/BarlowCondensed-SemiBold.ttf")
 
@@ -10,6 +12,10 @@ var roster := ItemList.new()
 var hint := Label.new()
 var start := Button.new()
 var bots := Button.new()
+var invite := Button.new()
+var invite_link := LineEdit.new()
+var retry := Button.new()
+var leave := Button.new()
 var displayed_roster := PackedStringArray()
 
 
@@ -27,7 +33,7 @@ func _ready() -> void:
 	var layout := VBoxContainer.new()
 	layout.add_theme_constant_override("separation", 8)
 	add_child(layout)
-	for control: Control in [heading, roster, hint, start, bots]:
+	for control: Control in [heading, roster, hint, start, bots, invite, invite_link, retry, leave]:
 		control.add_theme_font_override("font", FONT)
 		control.add_theme_font_size_override("font_size", 22 if control == heading else 19)
 		layout.add_child(control)
@@ -52,10 +58,26 @@ func _ready() -> void:
 
 	bots.custom_minimum_size.y = 36
 	bots.pressed.connect(func(): bots_requested.emit())
+	invite.text = "COMPARTIR ENLACE"
+	invite.custom_minimum_size.y = 36
+	invite.pressed.connect(_share_invite)
+	invite_link.editable = false
+	invite_link.custom_minimum_size.y = 34
+	invite_link.hide()
+	retry.text = "REINTENTAR CONEXIÓN"
+	retry.custom_minimum_size.y = 42
+	retry.pressed.connect(func(): retry_requested.emit())
+	leave.text = "VOLVER A THE BASTION"
+	leave.custom_minimum_size.y = 36
+	leave.pressed.connect(func(): leave_requested.emit())
 	hide()
 
 
 func update_room(players: PackedStringArray, capacity: int, is_host: bool, fill_bots: bool) -> void:
+	roster.show()
+	retry.hide()
+	leave.show()
+	invite.visible = OS.has_feature("web")
 	heading.text = "JUGADORES CONECTADOS   %d/%d" % [players.size(), capacity]
 	if players != displayed_roster:
 		displayed_roster = players.duplicate()
@@ -72,3 +94,26 @@ func update_room(players: PackedStringArray, capacity: int, is_host: bool, fill_
 		hint.text = "Espera a otro jugador o activa los bots."
 	else:
 		hint.text = "Inicia cuando estén todos."
+
+
+func update_connection(message: String, can_retry: bool) -> void:
+	heading.text = "CONEXIÓN A LA SALA"
+	hint.text = message
+	roster.hide()
+	start.hide()
+	bots.hide()
+	invite.hide()
+	invite_link.hide()
+	retry.visible = can_retry
+	leave.show()
+
+
+func _share_invite() -> void:
+	var link := str(JavaScriptBridge.eval("window.location.origin + window.location.pathname"))
+	if not link.begins_with("https://") and not link.begins_with("http://"):
+		return
+	invite_link.text = link
+	invite_link.show()
+	invite_link.grab_focus()
+	invite_link.select_all()
+	DisplayServer.clipboard_set(link)
