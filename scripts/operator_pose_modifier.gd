@@ -6,6 +6,7 @@ var recoil := 0.0
 var weapon_hand_recoil := 0.0
 var lowering := 0.0
 var freefall := 0.0
+var freefall_extension := 0.0
 var parachute := 0.0
 var flight_steering := 0.0
 var flight_phase := 0.0
@@ -19,14 +20,61 @@ func _process_modification_with_delta(delta: float) -> void:
 	_rotate_bone(skeleton, "Torso", Vector3.RIGHT, aim_pitch + recoil * 0.48 - lowering * 0.10)
 	_rotate_bone(skeleton, "UpperArm.L", Vector3.RIGHT, -lowering * 0.34 + weapon_hand_recoil)
 	_rotate_bone(skeleton, "UpperArm.R", Vector3.RIGHT, -lowering * 0.25 + weapon_hand_recoil)
-	_rotate_bone(skeleton, "UpperArm.L", Vector3.FORWARD, -(freefall * 0.75 + parachute * 1.35))
-	_rotate_bone(skeleton, "UpperArm.R", Vector3.FORWARD, freefall * 0.75 + parachute * 1.35)
-	_rotate_bone(skeleton, "LowerArm.L", Vector3.RIGHT, freefall * 0.25 - parachute * 0.4 + flutter * 0.10 + canopy_swing * 0.045)
-	_rotate_bone(skeleton, "LowerArm.R", Vector3.RIGHT, freefall * 0.25 - parachute * 0.4 - flutter * 0.10 - canopy_swing * 0.045)
-	_rotate_bone(skeleton, "UpperLeg.L", Vector3.FORWARD, freefall * 0.25 + flight_steering * 0.10)
-	_rotate_bone(skeleton, "UpperLeg.R", Vector3.FORWARD, -freefall * 0.25 + flight_steering * 0.10)
-	_rotate_bone(skeleton, "LowerLeg.L", Vector3.RIGHT, freefall * 0.30 + parachute * 0.12 + flutter * 0.16)
-	_rotate_bone(skeleton, "LowerLeg.R", Vector3.RIGHT, freefall * 0.30 + parachute * 0.12 - flutter * 0.16)
+	_rotate_bone(skeleton, "UpperArm.L", Vector3.FORWARD, -parachute * 1.35)
+	_rotate_bone(skeleton, "UpperArm.R", Vector3.FORWARD, parachute * 1.35)
+	_rotate_bone(skeleton, "LowerArm.L", Vector3.RIGHT, -parachute * 0.4 + canopy_swing * 0.045)
+	_rotate_bone(skeleton, "LowerArm.R", Vector3.RIGHT, -parachute * 0.4 - canopy_swing * 0.045)
+	_rotate_bone(skeleton, "LowerLeg.L", Vector3.RIGHT, parachute * 0.12)
+	_rotate_bone(skeleton, "LowerLeg.R", Vector3.RIGHT, parachute * 0.12)
+	if freefall > 0.005:
+		_apply_freefall(skeleton, flutter)
+
+
+func _apply_freefall(skeleton: Skeleton3D, flutter: float) -> void:
+	# Positive Z is the model's chest side. Once the model pitches forward,
+	# the shins bend back into the airflow and both forearms frame the head.
+	var spread := freefall_extension
+	var steer := flight_steering
+	_rotate_bone(skeleton, "Torso", Vector3.RIGHT, -0.07 * spread * freefall)
+	_rotate_bone(skeleton, "Head", Vector3.RIGHT, -0.32 * spread * freefall)
+	_point_limb(skeleton, "UpperArm.L", Vector3(lerpf(0.52, 0.91, spread), lerpf(-0.74, 0.15, spread), 0.20 + steer * 0.15))
+	_point_limb(skeleton, "UpperArm.R", Vector3(lerpf(-0.48, -0.91, spread), lerpf(-0.80, 0.14, spread), 0.27 - steer * 0.15))
+	_point_limb(skeleton, "LowerArm.L", Vector3(0.24, lerpf(0.35, 0.87, spread), 0.37 + flutter * 0.08))
+	_point_limb(skeleton, "LowerArm.R", Vector3(-0.22, lerpf(0.19, 0.84, spread), 0.42 - flutter * 0.08))
+	_point_limb(skeleton, "UpperLeg.L", Vector3(0.24, -0.91, lerpf(0.37, 0.06, spread)))
+	_point_limb(skeleton, "UpperLeg.R", Vector3(-0.24, -0.94, lerpf(-0.22, 0.02, spread)))
+	_point_limb(skeleton, "LowerLeg.L", Vector3(0.12, -0.73, -0.65 + flutter * 0.08), true)
+	_point_limb(skeleton, "LowerLeg.R", Vector3(-0.13, -0.81, -0.56 - flutter * 0.08), true)
+	_follow_shin(skeleton, "Foot.L", "LowerLeg.L")
+	_follow_shin(skeleton, "Foot.R", "LowerLeg.R")
+
+
+func _follow_shin(skeleton: Skeleton3D, foot_name: String, shin_name: String) -> void:
+	# The imported feet sit under Root as separate IK targets. Their skin
+	# weights still affect the boots, so carry them with the freefall shins.
+	var foot := skeleton.find_bone(foot_name)
+	var shin := skeleton.find_bone(shin_name)
+	if foot < 0 or shin < 0:
+		return
+	var current := skeleton.get_bone_global_pose(foot)
+	var offset := skeleton.get_bone_global_rest(shin).affine_inverse() * skeleton.get_bone_global_rest(foot)
+	var target := skeleton.get_bone_global_pose(shin) * offset
+	skeleton.set_bone_global_pose(foot, current.interpolate_with(target, freefall))
+
+
+func _point_limb(skeleton: Skeleton3D, bone_name: String, direction: Vector3, stabilize_twist := false) -> void:
+	var index := skeleton.find_bone(bone_name)
+	if index < 0:
+		return
+	var current := skeleton.get_bone_pose_rotation(index)
+	var basis := skeleton.get_bone_global_pose(index).basis.orthonormalized()
+	if stabilize_twist:
+		basis = skeleton.get_bone_global_rest(index).basis.orthonormalized()
+	var swing := Quaternion(basis.y, direction.normalized())
+	var parent := skeleton.get_bone_parent(index)
+	var parent_basis := skeleton.get_bone_global_pose(parent).basis.orthonormalized()
+	var target := (parent_basis.inverse() * Basis(swing) * basis).get_rotation_quaternion()
+	skeleton.set_bone_pose_rotation(index, current.slerp(target, freefall))
 
 
 func _rotate_bone(skeleton: Skeleton3D, bone_name: String, axis: Vector3, angle: float) -> void:

@@ -23,28 +23,39 @@ func run() -> void:
 	actor.facing = Vector2.UP
 	actor.velocity = Vector2(90.0, 0.0)
 	actor.deployment_state = "freefall"
-	for step in 30:
-		game.modern_view.sync_from_game(game, 1.0 / 30.0)
-		await process_frame
 	var view = game.modern_view
-	view.zone_instance.hide()
-	view.zone_barrier.hide()
-	view.tracer_instance.hide()
+	var camera: Camera3D = view.camera
+	var height := actor.altitude * NetworkOperator.DEPLOYMENT_METERS_PER_UNIT
+	var suffix := "antes" if OS.get_cmdline_user_args().has("--before") else "despues"
+	for argument: String in OS.get_cmdline_user_args():
+		if argument.begins_with("--capture-suffix="):
+			suffix = argument.trim_prefix("--capture-suffix=").validate_filename()
 	game.status.hide()
 	game.profile_button.hide()
 	game.cosmetic_store_button.hide()
 	game.graphics_label.hide()
 	game.graphics_selector.hide()
-	var camera: Camera3D = view.camera
-	var height := actor.altitude * NetworkOperator.DEPLOYMENT_METERS_PER_UNIT
+	for step in 5:
+		view.sync_from_game(game, 1.0 / 30.0)
+		await process_frame
+	view.zone_instance.hide()
+	view.zone_barrier.hide()
+	view.tracer_instance.hide()
 	camera.projection = Camera3D.PROJECTION_PERSPECTIVE
-	camera.position = Vector3(4.0, height + 2.0, 6.5)
-	camera.look_at(Vector3(0, height + 1.5, 0))
+	camera.position = Vector3(2.6, height + 1.4, 3.5)
+	camera.look_at(Vector3(0, height + 0.9, 0))
 	await RenderingServer.frame_post_draw
-	var suffix := "antes" if OS.get_cmdline_user_args().has("--before") else "despues"
-	for argument: String in OS.get_cmdline_user_args():
-		if argument.begins_with("--capture-suffix="):
-			suffix = argument.trim_prefix("--capture-suffix=").validate_filename()
+	if not await capture("salida-dropship-" + suffix):
+		return
+	for step in 25:
+		view.sync_from_game(game, 1.0 / 30.0)
+		await process_frame
+	view.zone_instance.hide()
+	view.zone_barrier.hide()
+	camera.projection = Camera3D.PROJECTION_PERSPECTIVE
+	camera.position = Vector3(4.3, height + 1.75, 1.6)
+	camera.look_at(Vector3(0, height + 0.9, 0))
+	await RenderingServer.frame_post_draw
 	if not await capture("caida-libre-" + suffix):
 		return
 	actor.deployment_state = "parachute"

@@ -16,6 +16,7 @@ var swap_elapsed := 0.0
 var recoil_left := 0.0
 var was_reloading := false
 var previous_flight := "landed"
+var freefall_elapsed := 0.0
 var previous_air := 0
 var gesture_playing := false
 var smooth_speed := 0.0
@@ -122,6 +123,11 @@ func update_pose(actor: NetworkOperator, delta: float) -> bool:
 	var weapon := actor.weapon
 	var just_landed := (previous_air != 0 and actor.visual_air == 0) or (previous_flight in ["freefall", "parachute"] and flight == "landed")
 	var just_jumped := previous_air == 0 and actor.visual_air > 0
+	if flight == "freefall":
+		freefall_elapsed = freefall_elapsed + delta if previous_flight == flight else delta
+		pose.freefall_extension = smoothstep(0.08, 0.56, freefall_elapsed)
+	else:
+		freefall_elapsed = 0.0
 	previous_air = actor.visual_air
 	previous_flight = flight
 	smooth_speed = lerpf(smooth_speed, actor.velocity.length(), 1.0 - exp(-delta * 9.0))

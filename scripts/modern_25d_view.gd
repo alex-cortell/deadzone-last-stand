@@ -1184,14 +1184,16 @@ func _update_operator(operator: Node3D, actor: NetworkOperator, delta: float) ->
 	flight_age = flight_age + delta if operator.get_meta("flight_stage", "") == stage else delta
 	operator.set_meta("flight_age", flight_age)
 	operator.set_meta("flight_stage", stage)
-	var tumble := smoothstep(0.04, 0.48, flight_age)
+	var stabilize := smoothstep(0.06, 0.55, flight_age)
 	var opening_pull := sin(PI * clampf((flight_age - 0.12) / 0.50, 0.0, 1.0)) if deployed else 0.0
-	var pitch := lerpf(0.20, -1.17, tumble) + sin(flight_age * 8.0) * 0.051 if freefall else opening_pull * 0.24
+	var pitch := lerpf(0.24, 1.38, stabilize) + sin(flight_age * 5.0) * 0.024 if freefall else opening_pull * 0.24
 	var roll := steering * (0.39 if freefall else 0.17) if freefall or deployed else 0.0
 	if freefall:
-		roll += sin(flight_age * 7.0) * lerpf(0.25, 0.04, tumble)
+		roll += lerpf(0.16, 0.0, stabilize) + sin(flight_age * 5.0) * 0.025
 	field.rotation.x = lerpf(field.rotation.x, pitch, flight_blend)
 	field.rotation.z = lerpf(field.rotation.z, roll, flight_blend)
+	var body_center := Vector3(0, 0.84, 0)
+	field.position = body_center - field.basis * body_center
 	var wind := operator.get_node_or_null("DeploymentWind") as MeshInstance3D
 	if actor.alive and (freefall or deployed) and wind == null:
 		wind = preload("res://scripts/deployment_wind.gd").new()
@@ -1201,7 +1203,7 @@ func _update_operator(operator: Node3D, actor: NetworkOperator, delta: float) ->
 		wind.visible = actor.alive and (freefall or deployed)
 		if wind.visible:
 			var glide := smoothstep(0.0, 0.85, flight_age) if deployed else 0.0
-			wind.update_flow(delta, lerpf(0.65, 0.14, glide) * (tumble if freefall else 1.0), glide)
+			wind.update_flow(delta, lerpf(0.65, 0.14, glide) * (stabilize if freefall else 1.0), glide)
 	var reload_started := field.update_pose(actor, delta)
 	if DisplayServer.get_name() != "headless":
 		var reload_cue := operator.get_node_or_null("ReloadCue") as AudioStreamPlayer3D
