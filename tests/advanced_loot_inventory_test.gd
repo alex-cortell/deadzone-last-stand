@@ -24,6 +24,18 @@ func run_test() -> void:
 	game.phase = "playing"
 	var actor: NetworkOperator = game.actors[10]
 	var other: NetworkOperator = game.actors[20]
+	var physics := preload("res://scripts/royale_physics.gd")
+	var obstacles := physics.obstacle_bounds(true)
+	for placed: Dictionary in game.containers.values():
+		var point := Vector2(placed.position)
+		var approach := point + Vector2.DOWN * 42.0
+		for obstacle: AABB in obstacles:
+			var footprint := Rect2(Vector2(obstacle.position.x, obstacle.position.z),
+				Vector2(obstacle.size.x, obstacle.size.z)).grow(0.55)
+			check(not footprint.has_point(point * physics.SCALE), "A container must clear walls and cover")
+			check(not footprint.has_point(approach * physics.SCALE), "A player needs room to stand in front of the container")
+		check(physics.can_reach(approach, 0.0, point, true),
+			"Every container needs a reachable approach in front")
 	var container: Dictionary = game.containers[0]
 	actor.position = container.position
 	other.position = container.position
@@ -58,7 +70,6 @@ func run_test() -> void:
 	game.modern_view._sync_loot()
 	check(game.modern_view.loot_nodes.has(opened_item), "Loot visuals must appear after the chest release cue.")
 
-	var physics := preload("res://scripts/royale_physics.gd")
 	var source := Vector2(-980, -220)
 	var legal := physics.loot_position(Vector2(-980, -279), source, false)
 	check(legal.y > -236.0 and physics.can_reach(source, 0.0, legal, false),
@@ -202,6 +213,14 @@ func run_test() -> void:
 		"Visual loot should collide with the floor, rest, and release its active body slot.")
 	check(physics.ground_point(payload.global_position).is_equal_approx(game.loot[dropped]),
 		"The visual drop must remain aligned with the authoritative pickup position.")
+
+	game.blackout_door_locked = true
+	for container_id in game.containers:
+		var placed: Dictionary = game.containers[container_id]
+		if not placed.opened:
+			actor.position = Vector2(placed.position) + Vector2.DOWN * 42.0
+			check(game.open_nearby_container(actor, container_id),
+				"Every placed container should open from its approach during BLACKOUT.")
 
 	game.queue_free()
 	await process_frame

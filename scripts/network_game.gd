@@ -41,11 +41,12 @@ const CONTAINER_TYPES := [
 	"blackout_chest", "ammo_crate", "medical_crate", "equipment_crate",
 	"abandoned_pack", "safe", "airdrop"
 ]
+# Clear floor positions with room for an operator and the loot in front.
 const CONTAINER_POSITIONS := [
-	Vector2(-900, -594), Vector2(-500, -710), Vector2(-900, -310),
-	Vector2(-500, -300), Vector2(402, -723), Vector2(820, -700),
-	Vector2(420, -300), Vector2(-900, 270), Vector2(-450, 630),
-	Vector2(350, 300), Vector2(860, 620)
+	Vector2(-934, -470), Vector2(-585, -634), Vector2(-816, -432),
+	Vector2(-500, -372), Vector2(575, -632), Vector2(728, -590),
+	Vector2(528, -360), Vector2(-850, 330), Vector2(-610, 552),
+	Vector2(410, 354), Vector2(850, 523)
 ]
 const RARITY_LABELS := {
 	"common": "COMUN", "uncommon": "POCO COMUN", "rare": "RARO",
@@ -179,7 +180,7 @@ const PRIVATE_ROOM_RELAY := preload("res://scripts/private_room_relay.gd")
 var room_roster := PackedStringArray()
 var last_sent_room_roster := PackedStringArray()
 var auto_start_local_match := false
-var bot_difficulty := 2
+var bot_difficulty := 1
 var bot_fill_target := 8
 var next_bot_audible_steps: Dictionary = {}
 
@@ -1549,6 +1550,11 @@ func simulate_deployment(delta: float) -> void:
 					bot_brain.hear(actor.position, id, 230.0, round_time)
 		if actor.deployment_state == "landed":
 			landed_count += 1
+			if id > 0:
+				if fresh_input:
+					actor.facing = state.aim
+				actor.velocity = Vector2(state.move) * PlayerOperator.WALK_SPEED if fresh_input else Vector2.ZERO
+				royale_world.step(actor, false, delta)
 		actor.queue_redraw()
 	if landed_count == actors.size():
 		phase = "playing"
@@ -3064,7 +3070,7 @@ func receive_snapshot(snapshot: Dictionary) -> void:
 			"parachute":
 				text += "\nPARACAIDAS ABIERTO  |  WASD: DIRIGIR  |  ALTITUD %02d m" % roundi(float(own.get("altitude", 0.0)) * NetworkOperator.DEPLOYMENT_METERS_PER_UNIT)
 			"landed":
-				text += "\nEN TIERRA  |  ESPERANDO AL RESTO DE PARTICIPANTES"
+				text += "\nEN TIERRA  |  WASD: MOVERSE  |  COMBATE AL ATERRIZAR TODOS"
 	elif phase == "playing":
 		var own: Dictionary = snapshots.get(own_id, {})
 		if not own.is_empty():

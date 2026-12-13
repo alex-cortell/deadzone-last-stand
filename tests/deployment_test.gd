@@ -76,6 +76,19 @@ func run_test() -> void:
 	game.modern_view.sync_from_game(game, 0.1)
 	check(canopy != null and not canopy.visible, "Landing should hide the canopy")
 	check(is_zero_approx(canopy.descent_time) and is_equal_approx(shadow.position.y, 0.012), "Landing should reset the canopy and ground the shadow")
+	player.position = Vector2(-190, 25)
+	var landing_point := player.position
+	var ammo_before := player.ammo
+	game.inputs[10].move = Vector2.RIGHT
+	game.inputs[10].aim = Vector2.RIGHT
+	game.inputs[10].shoot = true
+	for step in 12:
+		game.inputs[10].time = Time.get_ticks_msec()
+		game.simulate_deployment(1.0 / 60.0)
+	check(game.phase == "deployment" and waiting_player.deployment_state == "aboard", "The other player should still be aboard")
+	check(player.position.x > landing_point.x + 5.0, "A landed player should move before the others land")
+	check(player.ammo == ammo_before, "Movement before combat must not allow early firing")
+	game.inputs[10].shoot = false
 	game.dropship_elapsed = game.DROPSHIP_ROUTE_DURATION - 0.01
 	game.simulate_deployment(0.1)
 	check(waiting_player.deployment_state == "freefall", "Players remaining aboard should be ejected at route end")

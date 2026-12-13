@@ -1293,6 +1293,9 @@ func _create_container(data: Dictionary) -> Node3D:
 	var height := dimensions.y
 	var width := dimensions.x
 	var depth := dimensions.z
+	var is_chest := container_type.ends_with("_chest")
+	if is_chest and container_type == "standard_chest":
+		body_mat = wood_material
 	_add_box(root, Vector3(0, 0.13, 0), Vector3(width, 0.26, depth), body_mat, "REINFORCED_BASE")
 	for side: float in [-1.0, 1.0]:
 		_add_box(root, Vector3(side * (width * 0.5 - 0.07), height * 0.5, 0),
@@ -1314,7 +1317,12 @@ func _create_container(data: Dictionary) -> Node3D:
 	lid.name = "HINGED_LID"
 	lid.position = Vector3(0.0, dimensions.y, -dimensions.z * 0.5)
 	root.add_child(lid)
-	_add_box(lid, Vector3(0.0, 0.0, dimensions.z * 0.5), Vector3(dimensions.x + 0.08, 0.15, dimensions.z + 0.12), steel_material, "LID")
+	if is_chest:
+		_add_rounded_chest_lid(lid, width, depth, body_mat)
+		_add_box(root, Vector3(0, height - 0.035, depth * 0.50),
+			Vector3(width * 0.94, 0.065, 0.055), accent, "CHEST_RIM")
+	else:
+		_add_box(lid, Vector3(0.0, 0.0, depth * 0.5), Vector3(width + 0.08, 0.15, depth + 0.12), steel_material, "LID")
 	_add_box(lid, Vector3(0.0, -0.02, dimensions.z * 0.5 + 0.075), Vector3(0.5, 0.11, 0.035), accent, "LID_MARK")
 	var latch := Node3D.new()
 	latch.position = Vector3(0, dimensions.y * 0.70, dimensions.z * 0.53)
@@ -1322,7 +1330,7 @@ func _create_container(data: Dictionary) -> Node3D:
 	_add_box(latch, Vector3(0, -0.06, 0), Vector3(0.21, 0.17, 0.09), steel_material, "LATCH_HOUSING")
 	_add_box(latch, Vector3(0, -0.105, 0.056), Vector3(0.08, 0.021, 0.021), accent, "LOCK_STATUS")
 	_add_chest_hardware(latch, "ammo_box_latch", Vector3(0, -0.025, 0.061), 2.7, 0.0)
-	_add_chest_hardware(lid, "ammo_box_handle", Vector3(0, 0.10, depth * 0.52), 3.1, PI * 0.5)
+	_add_chest_hardware(lid, "ammo_box_handle", Vector3(0, 0.23 if is_chest else 0.10, depth * 0.52), 3.1, PI * 0.5)
 	var lamps: Array[OmniLight3D] = []
 	if container_type in ["legendary_chest", "experimental_chest", "blackout_chest", "airdrop"]:
 		var beacon := OmniLight3D.new()
@@ -1346,6 +1354,17 @@ func _create_container(data: Dictionary) -> Node3D:
 	if chest_cues.is_empty():
 		chest_cues = [CHEST_OPENING.make_cue(false), CHEST_OPENING.make_cue(true)]
 	return root
+
+
+func _add_rounded_chest_lid(lid: Node3D, width: float, depth: float, material: Material) -> void:
+	var barrel := _add_cylinder(lid, Vector3(0, -0.035, depth * 0.5), 0.5, width, material, "LID")
+	barrel.rotation.z = PI * 0.5
+	barrel.scale = Vector3(0.54, 1.0, depth + 0.06)
+	for side in [-1.0, 1.0]:
+		var band := _add_cylinder(lid, Vector3(side * width * 0.31, -0.035, depth * 0.5),
+			0.5, 0.11, steel_material, "LID_BAND")
+		band.rotation.z = PI * 0.5
+		band.scale = Vector3(0.57, 1.0, depth + 0.09)
 
 
 func _batch_chest_shell(parent: Node3D) -> void:

@@ -153,6 +153,8 @@ func update_pose(actor: NetworkOperator, delta: float) -> bool:
 		_play("Jump_Idle", 0.19)
 	elif just_landed:
 		_play("Jump_Land", 0.08)
+	elif animation.assigned_animation == "Jump_Land" and smooth_speed > 17.0:
+		_update_locomotion(actor)
 	elif just_jumped:
 		_play("Jump", 0.08)
 	elif actor.hit_flash > 0.0 and actor.visual_air == 0 and smooth_speed < 32.0:
