@@ -81,6 +81,11 @@ func run() -> void:
 	await RenderingServer.frame_post_draw
 	if not await capture("paracaidas-descenso-" + suffix):
 		return
+	if OS.get_cmdline_user_args().has("--capture-flight-camera"):
+		view._update_shoulder_camera(10, 1.0 / 30.0)
+		await RenderingServer.frame_post_draw
+		if not await capture("camara-descenso-" + suffix):
+			return
 	game.queue_free()
 	await process_frame
 	print("PASS: induced flight and parachute captures (%s)" % suffix)

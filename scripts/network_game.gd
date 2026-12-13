@@ -26,11 +26,11 @@ const FREEFALL_ENTRY_SPEED := 28.0
 const FREEFALL_ACCELERATION := 100.0
 const BOT_TURN_SPEED := 8.0
 const PARACHUTE_SPEED := 18.0
-const DEPLOYMENT_HORIZONTAL_SPEED := 150.0
-const DEPLOYMENT_HORIZONTAL_ACCELERATION := 180.0
+const DEPLOYMENT_HORIZONTAL_SPEED := 200.0
+const DEPLOYMENT_HORIZONTAL_ACCELERATION := 275.0
 const PARACHUTE_BRAKING := 48.0
-const PARACHUTE_GLIDE_SPEED := 125.0
-const PARACHUTE_GLIDE_ACCELERATION := 85.0
+const PARACHUTE_GLIDE_SPEED := 200.0
+const PARACHUTE_GLIDE_ACCELERATION := 165.0
 const AUTO_PARACHUTE_ALTITUDE := 36.0
 const RARITY_AMMO := {
 	"common": 12, "uncommon": 16, "rare": 20, "epic": 24, "legendary": 28, "experimental": 32
@@ -1563,20 +1563,30 @@ func simulate_deployment(delta: float) -> void:
 
 
 func find_landing_position(target: Vector2) -> Vector2:
-	for radius in range(0, 181, 24):
-		for x in range(-radius, radius + 1, 24):
-			for y in range(-radius, radius + 1, 24):
-				var candidate := target + Vector2(x, y)
-				if not IronDistrict.BOUNDS.grow(-24.0).has_point(candidate):
-					continue
-				var blocked := false
-				for rect: Rect2 in IronDistrict.NAVIGATION_OBSTACLES:
-					if rect.grow(18.0).has_point(candidate):
-						blocked = true
-						break
-				if not blocked:
-					return candidate
-	return target
+	var play_area := IronDistrict.BOUNDS.grow(-24.0)
+	var desired := target.clamp(play_area.position, play_area.end)
+	var blocked: Array[Rect2] = []
+	for obstacle in ROYALE_PHYSICS.obstacle_bounds(blackout_door_locked):
+		var origin := ROYALE_PHYSICS.ground_point(obstacle.position)
+		blocked.append(Rect2(origin, ROYALE_PHYSICS.ground_point(obstacle.end) - origin).grow(18.0))
+	var best := desired
+	var nearest := INF
+	for radius in range(0, 193, 24):
+		for index in (1 if radius == 0 else 16):
+			var candidate := desired + Vector2.from_angle(index * TAU / 16.0) * radius
+			if not play_area.has_point(candidate):
+				continue
+			var clear := true
+			for footprint in blocked:
+				if footprint.has_point(candidate):
+					clear = false
+					break
+			if clear and candidate.distance_squared_to(target) < nearest:
+				best = candidate
+				nearest = candidate.distance_squared_to(target)
+		if nearest < INF:
+			break
+	return best
 
 
 func simulate_round(delta: float) -> void:
@@ -3066,7 +3076,7 @@ func receive_snapshot(snapshot: Dictionary) -> void:
 			"aboard":
 				text += "\nEN CABINA  |  ESPACIO: SALTAR  |  RUTA AUTOMATICA AL FINALIZAR"
 			"freefall":
-				text += "\nCAIDA LIBRE  |  WASD: DIRIGIR  |  F: ABRIR PARACAIDAS"
+				text += "\nCAIDA LIBRE  |  WASD: DIRIGIR  |  F: ABRIR ANTES PARA PLANEAR MAS"
 			"parachute":
 				text += "\nPARACAIDAS ABIERTO  |  WASD: DIRIGIR  |  ALTITUD %02d m" % roundi(float(own.get("altitude", 0.0)) * NetworkOperator.DEPLOYMENT_METERS_PER_UNIT)
 			"landed":

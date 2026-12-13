@@ -1151,10 +1151,6 @@ func _create_operator(actor_id: int) -> Node3D:
 	shadow.name = "CONTACT_SHADOW"
 	operator.add_child(shadow)
 	operator.set_meta("shadow", shadow)
-	var health_back := _add_box(operator, Vector3(0.0, 2.02, 0.0), Vector3(0.92, 0.075, 0.045), dark_steel_material, "HEALTH_BAR_FRAME")
-	var health_fill := _add_box(operator, Vector3(-0.01, 2.023, -0.028), Vector3(0.82, 0.035, 0.02), glow_teal_material, "HEALTH_BAR")
-	operator.set_meta("health_bar_frame", health_back)
-	operator.set_meta("health_bar", health_fill)
 	return operator
 
 
@@ -1221,11 +1217,6 @@ func _update_operator(operator: Node3D, actor: NetworkOperator, delta: float) ->
 	var shadow: MeshInstance3D = operator.get_meta("shadow")
 	shadow.position.y = 0.012 - maxf(0.0, actor.altitude) * NetworkOperator.DEPLOYMENT_METERS_PER_UNIT
 	shadow.scale = Vector3(1.0 + actor.altitude * 0.008, 1.0, 0.74)
-	var health_fill: MeshInstance3D = operator.get_meta("health_bar")
-	health_fill.scale.x = maxf(0.02, actor.health / actor.max_health)
-	health_fill.position.x = -0.41 + 0.41 * (actor.health / actor.max_health)
-	health_fill.visible = actor.health < actor.max_health or actor.armor > 0
-	operator.get_meta("health_bar_frame").visible = health_fill.visible
 
 
 const CHEST_OPENING := preload("res://scripts/chest_opening.gd")
@@ -1681,9 +1672,10 @@ func _update_shoulder_camera(follow_id: int, delta: float) -> void:
 	var actor: NetworkOperator = game.actors.get(follow_id)
 	var aboard: bool = game.phase == "deployment" and (actor == null or actor.deployment_state == "aboard")
 	var airborne := actor != null and actor.deployment_state in ["freefall", "parachute"]
+	var aerial_view := smoothstep(0.0, 27.0, actor.altitude) if airborne else 0.0
 	var focal: Vector3 = dropship.position
 	if actor != null and not aboard:
-		var eye_height := 2.45 if actor.deployment_state == "parachute" else 1.32
+		var eye_height := lerpf(1.32, 2.45, aerial_view) if actor.deployment_state == "parachute" else 1.32
 		focal = map_point(actor.position, actor.ground_height + actor.altitude * NetworkOperator.DEPLOYMENT_METERS_PER_UNIT + eye_height)
 	if following != follow_id or camera.projection != Camera3D.PROJECTION_PERSPECTIVE or camera_target.distance_to(focal) > 5.0:
 		camera_target = focal
@@ -1709,9 +1701,12 @@ func _update_shoulder_camera(follow_id: int, delta: float) -> void:
 		direction = (forward + Vector3.DOWN * 0.46).normalized()
 		side = direction.cross(Vector3.UP).normalized() * 10.0
 	elif airborne:
-		direction = (direction.rotated(Vector3.UP, 0.72) + Vector3.UP * 0.20).normalized()
-	var distance := 15.0 if aboard else 6.7 if airborne else (2.40 if aiming else 3.40)
-	var shoulder_offset := side * (0.65 * shoulder_side)
+		var downward_pitch := clampf(orbit_pitch - 0.55, -1.05, -0.36)
+		var heading := Vector3.FORWARD.rotated(Vector3.RIGHT, downward_pitch).rotated(Vector3.UP, orbit_yaw)
+		direction = direction.slerp(heading, aerial_view)
+	var ground_distance := 2.40 if aiming else 3.40
+	var distance := 15.0 if aboard else lerpf(ground_distance, 8.2, aerial_view)
+	var shoulder_offset := side * (lerpf(0.65, 0.30, aerial_view) * shoulder_side)
 	var arm := camera_target - direction * distance
 	camera.position = _clip_segment(camera_target, arm + shoulder_offset, 0.13)
 	if not aboard and camera.position.distance_to(camera_target) < 1.15:
@@ -1721,8 +1716,11 @@ func _update_shoulder_camera(follow_id: int, delta: float) -> void:
 		if camera.position.distance_to(camera_target) < 1.18 and actor_nodes.has(follow_id):
 			actor_nodes[follow_id].hide()
 	var look_target := camera.position + direction
-	if (aboard or airborne) and camera.position.distance_squared_to(camera_target) > 0.01:
+	if aboard and camera.position.distance_squared_to(camera_target) > 0.01:
 		look_target = camera_target
+	elif airborne and aerial_view > 0.01 and camera.position.distance_squared_to(camera_target) > 0.01:
+		var ahead := Vector3.FORWARD.rotated(Vector3.UP, orbit_yaw) * 2.9
+		look_target = look_target.lerp(camera_target + ahead - Vector3.UP * 0.60, aerial_view)
 	camera.look_at(look_target, Vector3.UP)
 	for wall_group: Dictionary in wall_occluders:
 		for part: MeshInstance3D in wall_group.parts:

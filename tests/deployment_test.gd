@@ -59,6 +59,12 @@ func run_test() -> void:
 	check(is_equal_approx(barrier.scale.x, game.zone_radius * game.modern_view.MAP_SCALE), "The barrier must use the authoritative zone radius")
 	check((barrier.mesh as CylinderMesh).height > NetworkOperator.DEPLOYMENT_ALTITUDE * NetworkOperator.DEPLOYMENT_METERS_PER_UNIT, "The barrier should extend above deployment altitude")
 	var rendered_operator: Node3D = game.modern_view.actor_nodes[10]
+	check(rendered_operator.get_node_or_null("HEALTH_BAR") == null, "Combatants must not show overhead health bars")
+	var view: Node3D = game.modern_view
+	view._update_shoulder_camera(10, 0.1)
+	var camera: Camera3D = view.camera
+	check(camera.global_transform.basis.z.y > 0.15, "The descent camera should point down towards the landing area")
+	check(game.PARACHUTE_GLIDE_SPEED >= 195.0, "Opening early should provide meaningful horizontal range")
 	var canopy := rendered_operator.get_node_or_null("DeploymentCanopy")
 	check(canopy != null and canopy.visible and canopy.current_id == "ghost_signal_parachute", "The 3D client should draw the equipped canopy during deployment")
 	check(canopy.scale.x < 0.4, "The canopy should still be opening shortly after deployment")
