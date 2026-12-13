@@ -180,7 +180,7 @@ const PRIVATE_ROOM_RELAY := preload("res://scripts/private_room_relay.gd")
 var room_roster := PackedStringArray()
 var last_sent_room_roster := PackedStringArray()
 var auto_start_local_match := false
-var bot_difficulty := 1
+var bot_difficulty := 0
 var bot_fill_target := 8
 var next_bot_audible_steps: Dictionary = {}
 

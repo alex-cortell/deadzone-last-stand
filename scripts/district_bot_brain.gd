@@ -105,7 +105,7 @@ func update_input(game: Node2D, id: int, delta: float) -> void:
 		if had_resource and brain.intent == "recover":
 			reject_resource(id, game.round_time)
 		choose_action(game, actor, brain, id)
-		var error := lerpf(0.30, 0.07, float(difficulty) / 4.0)
+		var error := 0.42 if difficulty == 0 else lerpf(0.30, 0.07, float(difficulty) / 4.0)
 		brain.aim_error = rng.randf_range(-error, error)
 		var intent: String = brain.intent
 		decision_counts[intent] = int(decision_counts.get(intent, 0)) + 1
@@ -131,9 +131,10 @@ func update_input(game: Node2D, id: int, delta: float) -> void:
 		if brain.pause <= 0.0:
 			brain.burst += delta
 			state.shoot = true
-			if brain.burst >= 0.34 + float(brain.profile.fight) * 0.34:
+			var burst_duration := 0.18 + float(brain.profile.fight) * 0.14 if difficulty == 0 else 0.34 + float(brain.profile.fight) * 0.34
+			if brain.burst >= burst_duration:
 				brain.burst = 0.0
-				brain.pause = rng.randf_range(0.18, 0.47)
+				brain.pause = rng.randf_range(0.72, 1.18) if difficulty == 0 else rng.randf_range(0.18, 0.47)
 	else:
 		state.aim_pitch = 0.0
 	if _follow_path(actor, brain, state) and not fighting:
@@ -210,7 +211,8 @@ func choose_action(game: Node2D, actor: NetworkOperator, brain: Dictionary, id: 
 		brain.memory = opponent.position
 		brain.memory_time = 1.3 + float(profile.fight) * 2.0
 		if previous_enemy != brain.enemy:
-			brain.pause = lerpf(0.54, 0.20, float(difficulty) / 4.0)
+			brain.pause = 1.05 if difficulty == 0 else lerpf(0.54, 0.20, float(difficulty) / 4.0)
+			brain.burst = 0.0
 		var retreat_limit := 77.0 - float(profile.fight) * 40.0 + (10.0 if brain.intent == "retreat" else 0.0)
 		var retreat := actor.health + actor.armor * 0.35 < retreat_limit or actor.ammo + actor.reserve == 0
 		var intent := "retreat" if retreat else "fight"

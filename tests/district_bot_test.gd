@@ -196,6 +196,17 @@ func run_test() -> void:
 	game.round_time += 0.4
 	brain.choose_action(game, bot, aggressive, -1)
 	check(Vector2(aggressive.target).is_equal_approx(planned), "A visible opponent moving slightly should not reverse the committed combat route")
+	brain.difficulty = 0
+	aggressive.enemy = 0
+	brain.choose_action(game, bot, aggressive, -1)
+	check(aggressive.enemy == 2 and float(aggressive.pause) >= 1.0, "Easy bots should give a player about one second before their first shot")
+	aggressive.timer = 3.0
+	brain.update_input(game, -1, 0.7)
+	check(not bot_input.shoot, "Easy bots should hold their fire during the initial reaction window")
+	brain.update_input(game, -1, 0.4)
+	check(bot_input.shoot and float(aggressive.pause) >= 0.72, "Easy bots should fire a short burst and then pause")
+	brain.update_input(game, -1, 0.5)
+	check(not bot_input.shoot, "Easy bots should give players time to move between bursts")
 	game.queue_free()
 	bot.queue_free()
 	target.queue_free()
