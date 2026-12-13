@@ -1184,9 +1184,9 @@ func _update_operator(operator: Node3D, actor: NetworkOperator, delta: float) ->
 	flight_age = flight_age + delta if operator.get_meta("flight_stage", "") == stage else delta
 	operator.set_meta("flight_age", flight_age)
 	operator.set_meta("flight_stage", stage)
-	var stabilize := smoothstep(0.06, 0.55, flight_age)
+	var stabilize := smoothstep(0.02, 0.42, flight_age)
 	var opening_pull := sin(PI * clampf((flight_age - 0.12) / 0.50, 0.0, 1.0)) if deployed else 0.0
-	var pitch := lerpf(0.24, 1.38, stabilize) + sin(flight_age * 5.0) * 0.024 if freefall else opening_pull * 0.24
+	var pitch := lerpf(0.54, 1.38, stabilize) + sin(flight_age * 5.0) * 0.024 if freefall else opening_pull * 0.24
 	var roll := steering * (0.39 if freefall else 0.17) if freefall or deployed else 0.0
 	if freefall:
 		roll += lerpf(0.16, 0.0, stabilize) + sin(flight_age * 5.0) * 0.025

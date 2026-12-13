@@ -125,7 +125,7 @@ func update_pose(actor: NetworkOperator, delta: float) -> bool:
 	var just_jumped := previous_air == 0 and actor.visual_air > 0
 	if flight == "freefall":
 		freefall_elapsed = freefall_elapsed + delta if previous_flight == flight else delta
-		pose.freefall_extension = smoothstep(0.08, 0.56, freefall_elapsed)
+		pose.freefall_extension = smoothstep(0.03, 0.44, freefall_elapsed)
 	else:
 		freefall_elapsed = 0.0
 	previous_air = actor.visual_air
@@ -217,7 +217,9 @@ func _update_combat_layer(actor: NetworkOperator, reloading: bool, deployed: boo
 	pose.recoil = recoil_left * (0.17 if displayed_weapon == "rifle" else 0.24) if usable else 0.0
 	pose.weapon_hand_recoil = pose.recoil * 0.32
 	var flight_blend := 1.0 - exp(-delta * 5.0)
-	pose.freefall = lerpf(pose.freefall, 1.0 if actor.alive and actor.deployment_state == "freefall" else 0.0, flight_blend)
+	pose.freefall_active = actor.alive and actor.deployment_state == "freefall"
+	var fall_blend := 1.0 - exp(-delta * 16.0) if pose.freefall_active else flight_blend
+	pose.freefall = lerpf(pose.freefall, 1.0 if pose.freefall_active else 0.0, fall_blend)
 	pose.parachute = lerpf(pose.parachute, 1.0 if actor.alive and actor.deployment_state == "parachute" else 0.0, flight_blend)
 	var steering := clampf(actor.velocity.dot(actor.facing.orthogonal()) / 150.0, -1.0, 1.0) if deployed and actor.alive else 0.0
 	pose.flight_steering = lerpf(pose.flight_steering, steering, flight_blend)
