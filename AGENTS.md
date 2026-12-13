@@ -11,3 +11,5 @@
 - Ejecutar las pruebas pertinentes de TESTING.md y comprobar sus marcadores y errores, además de revisar capturas reales tras cambios visuales. No confundir pruebas técnicas con playtesting humano.
 - Actualizar la documentación afectada y reflejar honestamente qué está implementado, probado y pendiente. No inventar resultados de rendimiento, calidad o conexión.
 - No publicar código ni modificar servicios externos, abrir puertos, contratar servicios o gastar dinero sin autorización.
+
+- Cuando el usuario pida cambios en DEADZONE, verifica el resultado, crea commits descriptivos con los cambios de esa tarea y súbelos al repositorio privado `origin` tras confirmar que sigue siendo privado. Mantén fuera de Git las builds, los datos de partidas y las credenciales locales.
