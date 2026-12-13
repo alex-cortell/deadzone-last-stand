@@ -17,15 +17,17 @@ var steering_load := 0.0
 
 func update_descent(steering: float, delta: float) -> void:
 	descent_time += delta
-	var opening := smoothstep(0.0, OPENING_DURATION, descent_time)
+	var lift := smoothstep(0.0, 0.38, descent_time)
+	var opening := smoothstep(0.13, OPENING_DURATION, descent_time)
+	var snap := sin(PI * clampf((descent_time - 0.27) / 0.65, 0.0, 1.0))
 	steering_load = lerpf(steering_load, clampf(steering, -1.0, 1.0), 1.0 - exp(-delta * 3.5))
 	var bank := steering_load * 0.19 + sin(descent_time * 2.8) * 0.032
-	rotation.x = lerpf(rotation.x, cos(descent_time * 2.1) * 0.08 * opening, 1.0 - exp(-delta * 5.0))
+	rotation.x = lerpf(rotation.x, cos(descent_time * 2.1) * 0.08 * opening - snap * 0.19, 1.0 - exp(-delta * 5.0))
 	for material in cloth:
 		material.set_shader_parameter("flight_time", descent_time)
-		material.set_shader_parameter("tension_wave", opening * (0.075 + absf(steering_load) * 0.09))
+		material.set_shader_parameter("tension_wave", opening * (0.075 + absf(steering_load) * 0.09) + snap * 0.16)
 	rotation.z = lerpf(rotation.z, bank * opening, 1.0 - exp(-delta * 9.0))
-	scale = Vector3(lerpf(0.18, 1.0, opening), lerpf(0.50, 1.0, opening), lerpf(0.26, 1.0, opening))
+	scale = Vector3(lerpf(0.18, 1.0, opening), lerpf(0.31, 1.0, lift), lerpf(0.22, 1.0, opening))
 	var anchor := Vector3(0.0, 1.4, 0.0)
 	position = anchor - (transform.basis * anchor)
 
@@ -74,8 +76,14 @@ func _build_canopy() -> void:
 				var b := _fabric_point(right, front)
 				var c := _fabric_point(left, back)
 				var d := _fabric_point(right, back)
-				for vertex in [a, b, c, b, d, c]:
-					surface.add_vertex(vertex)
+				var points := [
+					Vector2(left, front), Vector2(right, front), Vector2(left, back),
+					Vector2(right, front), Vector2(right, back), Vector2(left, back)
+				]
+				var vertices := [a, b, c, b, d, c]
+				for index in vertices.size():
+					surface.set_uv(Vector2((points[index].x + 1.0) * 0.5, points[index].y))
+					surface.add_vertex(vertices[index])
 		surface.generate_normals()
 		var shell := MeshInstance3D.new()
 		shell.mesh = surface.commit()
@@ -86,7 +94,7 @@ func _build_canopy() -> void:
 func _fabric_point(span: float, chord: float) -> Vector3:
 	return Vector3(
 		span * 1.95,
-		2.88 + 0.40 * (1.0 - span * span) + sin(chord * PI) * 0.18,
+		2.88 + 0.40 * (1.0 - span * span) + sin(chord * PI) * 0.27,
 		(chord - 0.5) * 1.28 + absf(span) * 0.25
 	)
 
@@ -96,8 +104,8 @@ func _build_lines() -> void:
 	material.albedo_color = Color("a6ada2")
 	for side: float in [-1.0, 1.0]:
 		var harness := Vector3(side * 0.22, 1.40, 0)
-		for chord: float in [0.12, 0.88]:
-			var endpoint := _fabric_point(side * 0.82, chord)
+		for attachment: Vector2 in [Vector2(0.82, 0.12), Vector2(0.96, 0.50), Vector2(0.82, 0.88)]:
+			var endpoint := _fabric_point(side * attachment.x, attachment.y)
 			var line := MeshInstance3D.new()
 			var cable := CylinderMesh.new()
 			cable.top_radius = 0.012

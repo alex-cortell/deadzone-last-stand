@@ -13,6 +13,10 @@ void vertex() {
 }
 
 void fragment() {
-	ALBEDO = fabric_color.rgb;
+	float cell = fract(UV.x * 12.0);
+	float seam = smoothstep(0.0, 0.075, min(cell, 1.0 - cell));
+	float hem = smoothstep(0.0, 0.035, min(UV.y, 1.0 - UV.y));
+	float light_rib = 0.84 + 0.16 * sin(cell * PI);
+	ALBEDO = fabric_color.rgb * mix(0.56, light_rib, seam * hem);
 	ROUGHNESS = 0.91;
 }

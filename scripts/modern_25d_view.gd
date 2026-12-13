@@ -1179,8 +1179,29 @@ func _update_operator(operator: Node3D, actor: NetworkOperator, delta: float) ->
 	var freefall := actor.deployment_state == "freefall"
 	var flight_blend := 1.0 - exp(-delta * 9.0)
 	var steering := clampf(actor.velocity.dot(actor.facing.orthogonal()) / 150.0, -1.0, 1.0)
-	field.rotation.x = lerpf(field.rotation.x, deg_to_rad(-62.0) if freefall else 0.0, flight_blend)
-	field.rotation.z = lerpf(field.rotation.z, steering * (0.32 if freefall else 0.11) if freefall or deployed else 0.0, flight_blend)
+	var flight_age := float(operator.get_meta("flight_age", 0.0))
+	var stage := actor.deployment_state
+	flight_age = flight_age + delta if operator.get_meta("flight_stage", "") == stage else delta
+	operator.set_meta("flight_age", flight_age)
+	operator.set_meta("flight_stage", stage)
+	var tumble := smoothstep(0.04, 0.48, flight_age)
+	var opening_pull := sin(PI * clampf((flight_age - 0.12) / 0.50, 0.0, 1.0)) if deployed else 0.0
+	var pitch := lerpf(0.20, -1.17, tumble) + sin(flight_age * 8.0) * 0.051 if freefall else opening_pull * 0.24
+	var roll := steering * (0.39 if freefall else 0.17) if freefall or deployed else 0.0
+	if freefall:
+		roll += sin(flight_age * 7.0) * lerpf(0.25, 0.04, tumble)
+	field.rotation.x = lerpf(field.rotation.x, pitch, flight_blend)
+	field.rotation.z = lerpf(field.rotation.z, roll, flight_blend)
+	var wind := operator.get_node_or_null("DeploymentWind") as MeshInstance3D
+	if actor.alive and (freefall or deployed) and wind == null:
+		wind = preload("res://scripts/deployment_wind.gd").new()
+		wind.name = "DeploymentWind"
+		operator.add_child(wind)
+	if wind != null:
+		wind.visible = actor.alive and (freefall or deployed)
+		if wind.visible:
+			var glide := smoothstep(0.0, 0.85, flight_age) if deployed else 0.0
+			wind.update_flow(delta, lerpf(0.65, 0.14, glide) * (tumble if freefall else 1.0), glide)
 	var reload_started := field.update_pose(actor, delta)
 	if DisplayServer.get_name() != "headless":
 		var reload_cue := operator.get_node_or_null("ReloadCue") as AudioStreamPlayer3D
@@ -1650,7 +1671,15 @@ func _update_shoulder_camera(follow_id: int, delta: float) -> void:
 	following = follow_id
 	camera.projection = Camera3D.PROJECTION_PERSPECTIVE
 	var aiming: bool = Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) and not game._blocks_combat_input()
-	camera.fov = lerpf(camera.fov, 58.0 if aiming else 72.0, minf(delta * 12.0, 1.0))
+	var target_fov := 58.0 if aiming else 72.0
+	if airborne:
+		var visual: Node3D = actor_nodes.get(follow_id)
+		var stage_age := float(visual.get_meta("flight_age", 0.0)) if visual != null else 0.0
+		if actor.deployment_state == "freefall":
+			target_fov = lerpf(72.0, 84.0, smoothstep(0.05, 0.65, stage_age))
+		else:
+			target_fov = 73.0 + 10.0 * exp(-stage_age * 3.2)
+	camera.fov = lerpf(camera.fov, target_fov, minf(delta * 12.0, 1.0))
 	var direction := _forward()
 	var side := Vector3.RIGHT.rotated(Vector3.UP, orbit_yaw)
 	if aboard:
