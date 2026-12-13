@@ -1,0 +1,6 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/modern_25d_reference.gd" id="1"]
+
+[node name="DEADZONE_25D_REFERENCE" type="Node2D"]
+script = ExtResource("1")

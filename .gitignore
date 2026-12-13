@@ -1,0 +1,11 @@
+.godot/
+build/
+*.tmp
+.DS_Store
+.env
+.env.*
+*.sqlite
+*.sqlite3
+*.sqlite3-*
+*.sqlite3.*
+amigos-pendientes/

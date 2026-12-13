@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1800" height="1200" viewBox="0 0 1800 1200">
+  <!-- Ground markings only; the physical cover is drawn from the arena collision data. -->
+  <path fill="#202c29" fill-opacity=".72" d="M0 495h1800v210H0z"/>
+  <path fill="#26312d" fill-opacity=".64" d="M1065 0h210v495h-210z"/>
+  <path fill="#34403a" fill-opacity=".46" d="M265 205h410v260H265zM980 68h555v365H980zM200 810h510v250H200z"/>
+  <path fill="none" stroke="#859080" stroke-opacity=".22" stroke-width="2" d="M265 465h410V205H265zM980 433h555V68H980zM200 1060h510V810H200z"/>
+  <path fill="none" stroke="#ad9d68" stroke-opacity=".48" stroke-width="3" stroke-dasharray="48 35" d="M55 600h1690M1170 35v420"/>
+  <path fill="none" stroke="#abb4a0" stroke-opacity=".28" stroke-width="3" d="M0 515h1800M0 685h1800M1085 0v475M1255 0v475"/>
+  <path fill="none" stroke="#b09b68" stroke-opacity=".48" stroke-width="4" d="M300 440h305M1010 402h360M240 840h210"/>
+  <path fill="none" stroke="#b5bdab" stroke-opacity=".25" stroke-width="3" d="M320 412v28m58-28v28m58-28v28m58-28v28m58-28v28M1030 370v32m60-32v32m60-32v32m60-32v32m60-32v32m60-32v32M260 840v32m55-32v32m55-32v32m55-32v32"/>
+  <path fill="#0d1816" fill-opacity=".3" d="M150 790h36v154h-36zM742 150h32v220h-32zM1505 777h180v28h-180z"/>
+  <path fill="none" stroke="#859080" stroke-opacity=".2" stroke-width="2" d="M150 803h36m-36 22h36m-36 22h36m-36 22h36m-36 22h36m-36 22h36M742 175h32m-32 25h32m-32 25h32m-32 25h32m-32 25h32m-32 25h32m-32 25h32m-32 25h32"/>
+</svg>
