@@ -75,6 +75,19 @@ func run_test() -> void:
 	check(game.eliminated == [10], "Zone elimination should enter the ranking")
 	var snapshot: Dictionary = game.make_snapshot()
 	check(not snapshot.players[10].alive and snapshot.players[20].alive, "Snapshot should reflect zone elimination")
+	# Leaving a match with several bots alive resets it without finalizing rewards.
+	game.participants.assign([20])
+	game.owner_id = 20
+	game.profile_id_by_peer[20] = "solo-bots"
+	game.profile_peer_by_id["solo-bots"] = 20
+	game.fill_bots = true
+	game.start_round()
+	game.phase = "playing"
+	check(game.bot_ids.size() > 1, "The regression needs surviving bots when the last player leaves")
+	game._peer_disconnected(20)
+	check(game.phase == "lobby", "An empty room must return to the lobby")
+	check(not game.profile_peer_by_id.has("solo-bots"), "Leaving a bot match must free the profile for a new connection")
+	check(not game.profile_id_by_peer.has(20), "Reset must discard the disconnected peer's profile data")
 	game.queue_free()
 	await process_frame
 	if failures.is_empty():

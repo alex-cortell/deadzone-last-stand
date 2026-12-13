@@ -837,6 +837,12 @@ func _release_profile_session(peer_id: int) -> void:
 	profile_auth_attempts.erase(peer_id)
 
 
+func _release_disconnected_profiles() -> void:
+	for peer_id: int in profile_id_by_peer.keys():
+		if not participants.has(peer_id):
+			_release_profile_session(peer_id)
+
+
 @rpc("any_peer", "call_remote", "reliable")
 func request_profile_auth(player_id: String, token: String) -> void:
 	if not server_mode or phase != "lobby":
@@ -1303,6 +1309,7 @@ func create_operator(id: int, spawn_index: int) -> void:
 
 
 func reset_to_lobby() -> void:
+	_release_disconnected_profiles()
 	clear_actors()
 	inputs.clear()
 	bot_ids.clear()
@@ -2528,9 +2535,7 @@ func _apply_committed_rewards(result: Dictionary) -> void:
 			match_results[peer_id] = player_result
 		if connected_peers.has(peer_id):
 			receive_profile_update.rpc_id(peer_id, profile)
-	for peer_id in profile_id_by_peer.keys().duplicate():
-		if not participants.has(peer_id):
-			_release_profile_session(int(peer_id))
+	_release_disconnected_profiles()
 
 
 func _process_pending_reward(delta: float) -> void:
