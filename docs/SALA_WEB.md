@@ -2,7 +2,7 @@
 
 Los jugadores abren el mismo enlace HTTPS en un navegador de escritorio con WebGL 2 y pulsan **JUGAR**. El primer jugador autenticado es el anfitrión. El panel izquierdo muestra **JUGADORES CONECTADOS** y distingue al anfitrión. Cuando aparezcan todos, el anfitrión pulsa **INICIAR PARTIDA**. Si está solo, puede pulsar **ACTIVAR BOTS** para habilitar el inicio. **Espacio** salta del transporte, **F** despliega el paracaídas y el clic en la partida captura el ratón. Después de una ronda, usad **Volver al menú** para salir o **Nueva operación** para repetir con el grupo existente.
 
-**Compartir enlace** copia la invitación e incluye un campo para copiarla manualmente si el navegador bloquea el portapapeles. Si falla la conexión, usa **Reintentar conexión** o **Volver a THE BASTION**. Si aparece «Este perfil ya tiene una sesión activa», vuelve al menú en la primera pestaña y reintenta en la segunda. Durante el despliegue y el combate puedes girar la cámara con las flechas si el navegador no captura el ratón.
+**Compartir enlace** copia la invitación e incluye un campo para copiarla manualmente si el navegador bloquea el portapapeles. Si falla la conexión, usa **Reintentar conexión** o **Volver a THE BASTION**. Si aparece «Este perfil ya tiene una sesión activa», vuelve al menú en la primera pestaña y reintenta en la segunda. Mueve el ratón dentro del juego para girar la cámara, durante el despliegue y el combate. Haz clic si quieres que el navegador capture el cursor.
 
 El enlace incluye la invitación. Compártelo con quienes quieras invitar. El túnel temporal requiere que siga activo el Mac anfitrión. El primer arranque descarga aproximadamente 154 MiB entre recursos del juego y WebAssembly.
 

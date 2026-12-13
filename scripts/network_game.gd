@@ -88,7 +88,6 @@ var sequence := 0
 var status: Label
 var web_room_panel: PanelContainer
 var web_connection_failed := false
-var web_keyboard_look_used := false
 var performance_monitor: Label
 const RoyaleHUD := preload("res://scripts/royale_hud.gd")
 var royale_hud: RoyaleHUD
@@ -642,15 +641,20 @@ func _return_to_bastion() -> void:
 
 
 func _input(event: InputEvent) -> void:
-	if OS.has_feature("web") and connected and phase in ["playing", "deployment"] and not _blocks_combat_input():
-		if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
-			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
-	if crosshair == null or Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+	if crosshair == null or modern_view == null or not _combat_camera_active():
 		return
-	if event is InputEventMouseMotion:
+	var captured := Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
+	var browser := OS.has_feature("web")
+	if browser and not captured and event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	elif (captured or browser) and event is InputEventMouseMotion:
 		modern_view.look_relative(event.relative * mouse_sensitivity)
-	elif event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_Q:
+	elif (captured or browser) and event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_Q:
 		modern_view.swap_shoulder()
+
+
+func _combat_camera_active() -> bool:
+	return connected and phase in ["playing", "deployment"] and not _blocks_combat_input()
 
 
 func _blocks_combat_input() -> bool:
@@ -3289,11 +3293,6 @@ func _process(delta: float) -> void:
 			actor.position = actor.position.lerp(snapshots[id].position, minf(delta * 16.0, 1.0))
 			actor.velocity = (actor.position - previous_position) / delta if delta > 0.0 else Vector2.ZERO
 			actor.update_visual(delta)
-	if OS.has_feature("web") and connected and phase in ["playing", "deployment"] and modern_view != null and not _blocks_combat_input():
-		var look := Input.get_vector("ui_left", "ui_right", "ui_up", "ui_down")
-		if look != Vector2.ZERO:
-			web_keyboard_look_used = true
-			modern_view.look_relative(look * (1.7 * delta))
 	var followed := 1 if reference_mode else (multiplayer.get_unique_id() if connected else 0)
 	if snapshots.has(followed) and not snapshots[followed].alive:
 		if spectator_target == 0 or not snapshots.get(spectator_target, {}).get("alive", false):
@@ -3319,8 +3318,6 @@ func _process(delta: float) -> void:
 			help_text = nearby_loot_text(own.position, height)
 			if blackout_active and own.position.distance_to(IronDistrict.GENERATOR) <= 45.0 and ROYALE_PHYSICS.can_reach(own.position, height, IronDistrict.GENERATOR, blackout_door_locked):
 				help_text = "E: RESTAURAR GENERADOR"
-		if OS.has_feature("web") and phase == "playing" and own.get("alive", false) and not _blocks_combat_input() and not web_keyboard_look_used and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
-			help_text = "HAZ CLIC O USA LAS FLECHAS PARA APUNTAR"
 		var hud_player := own.duplicate()
 		var local_actor: NetworkOperator = actors.get(followed)
 		if local_actor != null and own.get("alive", false):
@@ -3334,7 +3331,7 @@ func _process(delta: float) -> void:
 	if web_room_panel != null and web_room_panel.visible and (not connected or not profile_authenticated):
 		status.hide()
 	if crosshair != null and DisplayServer.get_name() != "headless":
-		var active := connected and phase in ["playing", "deployment"] and not _blocks_combat_input()
+		var active := _combat_camera_active()
 		crosshair.visible = active and phase == "playing" and bool(snapshots.get(followed, {}).get("alive", false))
 		var hide_lobby_tools := connected and phase in ["playing", "deployment"]
 		hide_lobby_tools = hide_lobby_tools or (result_overlay != null and result_overlay.visible)
