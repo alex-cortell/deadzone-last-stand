@@ -59,6 +59,6 @@ GitHub Actions exporta el cliente y publica el artefacto de Pages desde `main`. 
 
 ## Contenedor para Render gratuito
 
-`render.yaml` configura una instancia web Free con Docker. El proxy TLS de Render publica únicamente el gateway. Godot permanece en loopback. La variable de entorno `DEADZONE_WEB_INVITE` debe contener entre 32 y 64 caracteres alfanuméricos, guiones o guiones bajos. Es la clave de acceso incluida en la URL de la sala. Conserva su valor al reiniciar el servicio. Usa `https://<dominio-del-servicio>/<invitación>/` para entrar y compartir la sala con los compañeros.
+`render.yaml` configura una instancia web Free con Docker. El proxy TLS de Render publica únicamente el gateway. Godot permanece en loopback. La variable de entorno `DEADZONE_WEB_INVITE` debe contener entre 32 y 64 caracteres alfanuméricos, guiones o guiones bajos. Es la clave de acceso incluida en la URL de la sala. Render genera el valor y el arranque adapta su base64 a la URL, sustituyendo `+` por `-`, `/` por `_` y quitando el relleno `=` final. Conserva el valor original al reiniciar el servicio. Usa `https://<dominio-del-servicio>/<invitación>/` para entrar y compartir la sala con los compañeros.
 
 El endpoint público `/healthz` comprueba si Godot acepta conexiones. En el plan Free, el primer acceso tras inactividad puede tardar y el disco es efímero. Los perfiles de este despliegue son temporales. [Plan gratuito de Render](https://render.com/docs/free)

@@ -26,10 +26,11 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          invite=$(openssl rand -hex 24)
+          secret=$(openssl rand -base64 32)
+          invite=$(printf '%s' "$secret" | tr '+/' '\-_' | sed 's/=*$//')
           origin=http://127.0.0.1:19093
           docker run -d --name deadzone-test -p 127.0.0.1:19093:10000 \
-            -e "DEADZONE_WEB_INVITE=$invite" deadzone-test
+            -e "DEADZONE_WEB_INVITE=$secret" deadzone-test
           trap 'docker logs deadzone-test; docker rm -f deadzone-test' EXIT
           test "$(curl --retry 15 --retry-all-errors --retry-delay 1 -fsS "$origin/healthz")" = DEADZONE_READY
           curl -fsSI "$origin/$invite/index.wasm" | grep -iq 'content-type: application/wasm'

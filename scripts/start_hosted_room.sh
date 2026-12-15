@@ -2,6 +2,9 @@
 set -eu
 
 : "${DEADZONE_WEB_INVITE:?Configure a stable random invitation in the hosting service}"
+# Render generates standard base64; the room path uses base64url.
+DEADZONE_WEB_INVITE=$(printf '%s' "$DEADZONE_WEB_INVITE" | tr '+/' '\-_' | sed 's/=*$//')
+export DEADZONE_WEB_INVITE
 state_dir=${DEADZONE_STATE_DIR:-/tmp/deadzone-state}
 mkdir -p "$state_dir/pending"
 export DEADZONE_GATEWAY_PORT="${PORT:-10000}"

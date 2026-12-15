@@ -3,6 +3,7 @@ services:
     name: deadzone-last-stand
     runtime: docker
     plan: free
+    region: frankfurt
     healthCheckPath: /healthz
     envVars:
       - key: DEADZONE_WEB_INVITE
