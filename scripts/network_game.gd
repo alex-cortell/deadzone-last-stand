@@ -200,6 +200,9 @@ var last_snapshot_received := 0
 var local_profile_scope := ""
 
 
+var lan_match: Dictionary = {}
+
+
 func _ready() -> void:
 	round_rng.randomize()
 	arena = IronDistrict.new()
@@ -247,6 +250,9 @@ func _ready() -> void:
 		get_tree().quit(2)
 		return
 	profile_scope = PLAYER_IDENTITY_SCRIPT.scope_from_args(args)
+	if not server_mode and get_tree().has_meta("lan_match"):
+		lan_match = get_tree().get_meta("lan_match")
+		get_tree().remove_meta("lan_match")
 	if get_tree().has_meta("auto_start_local_match"):
 		auto_start_local_match = bool(get_tree().get_meta("auto_start_local_match"))
 		get_tree().remove_meta("auto_start_local_match")
@@ -369,7 +375,7 @@ func build_hud() -> void:
 	smoke_layer.z_index = 5
 	add_child(smoke_layer)
 	smoke_layer.visible = not use_3d_view
-	if not pages_solo and (OS.has_feature("web") or "--web-client" in OS.get_cmdline_user_args() or (not connection_endpoints.is_empty() and connection_endpoints.back().has("url"))):
+	if not pages_solo and (OS.has_feature("web") or "--web-client" in OS.get_cmdline_user_args() or (not connection_endpoints.is_empty() and connection_endpoints.back().has("url")) or not lan_match.is_empty()):
 		web_room_backdrop = TextureRect.new()
 		web_room_backdrop.texture = preload("res://assets/ui/multiplayer_lobby.jpg")
 		web_room_backdrop.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -379,6 +385,8 @@ func build_hud() -> void:
 		canvas.add_child(web_room_backdrop)
 		web_room_backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		web_room_panel = preload("res://scripts/web_room_panel.gd").new()
+		if not lan_match.is_empty():
+			web_room_panel.lan_address = str(lan_match.address)
 		canvas.add_child(web_room_panel)
 		web_room_panel.start_requested.connect(func(): request_start.rpc_id(1))
 		web_room_panel.bots_requested.connect(func(): request_toggle_bots.rpc_id(1))
@@ -624,6 +632,15 @@ func _configure_client_connection(args: PackedStringArray, web_transport: bool) 
 			explicit_udp = true
 		elif arg.begins_with("--secure-room="):
 			secure_url = arg.trim_prefix("--secure-room=")
+	if not lan_match.is_empty():
+		var host: bool = lan_match.host
+		connection_endpoints.append({
+			"address": "127.0.0.1" if host else lan_match.address,
+			"port": PORT if host else PRIVATE_ROOM_RELAY.LAN_PORT,
+		})
+		if not host:
+			local_profile_scope = ("lan-" + (local_profile_scope + "|" + str(lan_match.address)).sha256_text()).substr(0, 32)
+		return
 	if OS.has_feature("web"):
 		var url := str(JavaScriptBridge.eval("new URL('socket', window.location.href).href"))
 		connection_endpoints.append({"url": "ws" + url.substr(4)})
@@ -960,6 +977,8 @@ func _refresh_inventory_overlay() -> void:
 
 
 func _exit_tree() -> void:
+	if lan_match.get("host", false):
+		LocalMatchSession.stop_lan()
 	if crosshair != null:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	_print_full_match_test_metrics()

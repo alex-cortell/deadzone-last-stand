@@ -9,6 +9,7 @@ const LEASE_TIMEOUT := 9
 var child_pid := -1
 var lease := ""
 var heartbeat_left := 0.0
+var lan_relay: Node
 
 
 func _ready() -> void:
@@ -56,6 +57,24 @@ func ensure_server() -> Dictionary:
 	_remove_lease()
 	set_process(false)
 	return {"ready": false, "error": "El servidor local no respondió."}
+
+
+func start_lan(address: String) -> Error:
+	stop_lan()
+	var relay := preload("res://scripts/private_room_relay.gd").new()
+	var error := relay.start_lan(address, PORT)
+	if error != OK:
+		relay.free()
+		return error
+	lan_relay = relay
+	add_child(relay)
+	return OK
+
+
+func stop_lan() -> void:
+	if is_instance_valid(lan_relay):
+		lan_relay.free()
+	lan_relay = null
 
 
 func _refresh_lease() -> bool:

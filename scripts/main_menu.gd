@@ -36,6 +36,7 @@ var settings_config := ConfigFile.new()
 var preview_status: Label
 var credentials: Dictionary
 var cached_profile: Dictionary
+const ROOM_RELAY := preload("res://scripts/private_room_relay.gd")
 
 
 func _ready() -> void:
@@ -309,6 +310,9 @@ func _render_play() -> void:
 		section_description.text = "IRON DISTRICT / VISTA TÁCTICA"
 		preview_status.text = "Partida individual contra bots. Juega con teclado y ratón."
 	_add_content_button("BATTLE ROYALE 3D", _play_battle_royale, true, 52)
+	if not OS.has_feature("web"):
+		_add_content_button("CREAR SALA LAN", _show_lan_dialog.bind(true), false, 44)
+		_add_content_button("UNIRSE POR IP LOCAL", _show_lan_dialog.bind(false), false, 44)
 
 
 func _render_locker() -> void:
@@ -597,6 +601,71 @@ func _save_preview() -> void:
 	var save_error := settings_config.save("user://bastion_preview.cfg")
 	if save_error != OK:
 		push_error("No se pudo guardar la vista previa del equipo: %s" % error_string(save_error))
+
+
+func _show_lan_dialog(host: bool) -> void:
+	if launching_match:
+		return
+	var dialog := ConfirmationDialog.new()
+	dialog.title = "Crear sala LAN" if host else "Unirse a una sala LAN"
+	dialog.ok_button_text = "Crear sala" if host else "Conectar"
+	var layout := VBoxContainer.new()
+	var instructions := Label.new()
+	instructions.text = "Elige la IP que compartirás con tus amigos." if host else "Escribe la IP local del anfitrión."
+	layout.add_child(instructions)
+	var addresses := OptionButton.new()
+	var entry := LineEdit.new()
+	if host:
+		for address in IP.get_local_addresses():
+			if ROOM_RELAY.is_lan_ipv4(address):
+				addresses.add_item(address)
+		layout.add_child(addresses)
+		if addresses.item_count == 0:
+			instructions.text = "No se encontró una dirección IPv4 de red local."
+			dialog.get_ok_button().disabled = true
+	else:
+		entry.placeholder_text = "192.168.1.20"
+		entry.max_length = 15
+		layout.add_child(entry)
+	dialog.add_child(layout)
+	add_child(dialog)
+	dialog.confirmed.connect(func():
+		var address := addresses.get_item_text(addresses.selected) if host else entry.text.strip_edges()
+		dialog.queue_free()
+		_open_lan_room(address, host)
+	)
+	dialog.canceled.connect(dialog.queue_free)
+	dialog.popup_centered(Vector2i(430, 145))
+	if not host:
+		entry.grab_focus()
+	else:
+		entry.free()
+	if not host:
+		addresses.free()
+
+
+func _open_lan_room(address: String, host: bool) -> void:
+	if launching_match:
+		return
+	if not ROOM_RELAY.is_lan_ipv4(address):
+		preview_status.text = "Escribe una dirección IPv4 privada válida."
+		return
+	if host:
+		launching_match = true
+		preview_status.text = "ABRIENDO LA SALA LAN..."
+		var session: Dictionary = await LocalMatchSession.ensure_server()
+		if not is_inside_tree():
+			return
+		launching_match = false
+		if not session.ready or not session.managed:
+			preview_status.text = str(session.get("error", "El puerto local está ocupado por otro servidor."))
+			return
+		var error := LocalMatchSession.start_lan(address)
+		if error != OK:
+			preview_status.text = "No se pudo abrir la sala LAN: %s" % error_string(error)
+			return
+	get_tree().set_meta("lan_match", {"address": address, "host": host})
+	open_scene(BATTLE_ROYALE)
 
 
 func _play_battle_royale() -> void:

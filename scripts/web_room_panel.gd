@@ -17,6 +17,7 @@ var invite_link := LineEdit.new()
 var retry := Button.new()
 var leave := Button.new()
 var displayed_roster := PackedStringArray()
+var lan_address := ""
 
 
 func _ready() -> void:
@@ -58,7 +59,7 @@ func _ready() -> void:
 
 	bots.custom_minimum_size.y = 36
 	bots.pressed.connect(func(): bots_requested.emit())
-	invite.text = "COMPARTIR ENLACE"
+	invite.text = "COPIAR IP LOCAL" if not lan_address.is_empty() else "COMPARTIR ENLACE"
 	invite.custom_minimum_size.y = 36
 	invite.pressed.connect(_share_invite)
 	invite_link.editable = false
@@ -77,7 +78,10 @@ func update_room(players: PackedStringArray, capacity: int, is_host: bool, fill_
 	roster.show()
 	retry.hide()
 	leave.show()
-	invite.visible = OS.has_feature("web")
+	invite.visible = OS.has_feature("web") or not lan_address.is_empty()
+	if not lan_address.is_empty():
+		invite_link.text = lan_address
+		invite_link.visible = is_host
 	heading.text = "JUGADORES CONECTADOS   %d/%d" % [players.size(), capacity]
 	if players != displayed_roster:
 		displayed_roster = players.duplicate()
@@ -109,8 +113,10 @@ func update_connection(message: String, can_retry: bool) -> void:
 
 
 func _share_invite() -> void:
-	var link := str(JavaScriptBridge.eval("window.location.origin + window.location.pathname"))
-	if not link.begins_with("https://") and not link.begins_with("http://"):
+	var link := lan_address
+	if link.is_empty() and OS.has_feature("web"):
+		link = str(JavaScriptBridge.eval("window.location.origin + window.location.pathname"))
+	if link.is_empty():
 		return
 	invite_link.text = link
 	invite_link.show()

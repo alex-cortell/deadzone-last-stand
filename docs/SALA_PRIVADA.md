@@ -54,3 +54,9 @@ La lista se muestra en el panel superior de la sala, con el anfitrión marcado. 
 - El anfitrión puede usar **Revancha** con el grupo existente. Para volver a abrir la sala a invitados desde cero, todos usan **Volver al menú** y el anfitrión vuelve a pulsar **JUGAR** primero. Las incorporaciones a una ronda empezada quedan para la siguiente sala.
 
 Si Tailscale está activo pero no llega la conexión, revisa que el invitado alcance la IP del anfitrión con `tailscale ping IP` y que su IPv4 esté en `--allow-peer`. `tailscale status` permite distinguir ruta directa y relay. Cierra el servidor con **Ctrl+C** cuando terminéis. [Diagnóstico de Tailscale](https://tailscale.com/docs/reference/device-connectivity)
+
+## Partidas por la misma red Wi‑Fi o Ethernet
+
+Usad la aplicación de escritorio actualizada. En **JUGAR**, el anfitrión pulsa **Crear sala LAN**, elige la IPv4 privada de la red compartida y copia la IP que aparece en el lobby. En los otros equipos, pulsad **Unirse por IP local** y pegad esa IP. Cuando aparezcan todos en la lista, el anfitrión pulsa **Iniciar partida**. No hace falta un servicio externo ni configurar el router. El anfitrión debe mantener el juego abierto.
+
+El servidor autoritativo sigue escuchando en loopback. Solo durante la sesión LAN, un puente ENet escucha en UDP 19091 en la IPv4 privada elegida. Acepta orígenes IPv4 privados y se cierra cuando el anfitrión sale de la sala. Usad esta opción en una red de confianza. Las redes de invitados o de centros educativos pueden impedir las conexiones entre equipos. El cliente web de Render sigue siendo la opción para jugar desde el navegador.
