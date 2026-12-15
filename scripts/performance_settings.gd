@@ -26,10 +26,14 @@ static func browser_lan() -> bool:
 	return OS.has_feature("web") and bool(JavaScriptBridge.eval("window.deadzoneLocalRoom === true"))
 
 
+static func browser_lan_low_power() -> bool:
+	return OS.has_feature("web") and bool(JavaScriptBridge.eval("window.deadzoneBrowserProfile?.lowPower === true"))
+
+
 static func quality(config: ConfigFile, local_room := false) -> String:
 	var default_level := "low" if OS.has_feature("web") else "medium"
 	if local_room:
-		default_level = "medium"
+		default_level = "low" if browser_lan_low_power() else "medium"
 	var key := "lan_quality" if local_room else "quality"
 	var level := str(config.get_value("graphics", key, default_level))
 	return level if level in QUALITY_LEVELS else default_level
