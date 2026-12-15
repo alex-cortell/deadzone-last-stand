@@ -70,3 +70,5 @@ Las descargas se cotejaron individualmente con tamaño y MD5 del manifiesto ofic
 **Herrajes de cofres**. El asa y el pestillo reutilizan dos mallas del modelo Ammo Box de Jule Bielitz, Poly Haven, CC0. Los originales se mantienen intactos y se cambian escala y ubicación en Godot. Las ondas posicionales de cierre y apertura se generan mediante código propio.
 
 **Banda sonora y efectos de DEADZONE.** Dos pistas originales, `bastion_theme.wav` y `district_pulse.wav`, y doce efectos de despliegue, pasos, pistola, impactos, daño y resultado. Son recursos propios de DEADZONE, generados para esta actualización mediante síntesis de tonos, ruido filtrado y envolventes. No contienen muestras ni música de terceros. Los sonidos de fusil y recarga preexistentes conservan sus licencias indicadas arriba.
+
+**Fondo de la sala multijugador.** `assets/ui/multiplayer_lobby.jpg` es una imagen original generada con OpenAI ImageGen para DEADZONE. Representa un depósito industrial ficticio. Se convirtió a JPEG para integrarla en el juego.

@@ -346,6 +346,9 @@ func _ready() -> void:
 var match_audio: Node
 
 
+var web_room_backdrop: TextureRect
+
+
 func build_hud() -> void:
 	if DisplayServer.get_name() != "headless":
 		match_audio = preload("res://scripts/match_audio.gd").new()
@@ -367,6 +370,14 @@ func build_hud() -> void:
 	add_child(smoke_layer)
 	smoke_layer.visible = not use_3d_view
 	if not pages_solo and (OS.has_feature("web") or "--web-client" in OS.get_cmdline_user_args() or (not connection_endpoints.is_empty() and connection_endpoints.back().has("url"))):
+		web_room_backdrop = TextureRect.new()
+		web_room_backdrop.texture = preload("res://assets/ui/multiplayer_lobby.jpg")
+		web_room_backdrop.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		web_room_backdrop.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		web_room_backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		web_room_backdrop.z_index = -1
+		canvas.add_child(web_room_backdrop)
+		web_room_backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		web_room_panel = preload("res://scripts/web_room_panel.gd").new()
 		canvas.add_child(web_room_panel)
 		web_room_panel.start_requested.connect(func(): request_start.rpc_id(1))
@@ -3494,6 +3505,7 @@ func _process(delta: float) -> void:
 		if waiting_for_profile:
 			web_room_panel.update_connection(connection_message, web_connection_failed)
 		web_room_panel.visible = (waiting_for_profile or phase == "lobby") and not _blocks_combat_input()
+		web_room_backdrop.visible = phase == "lobby"
 
 	for id in actors:
 		if reference_mode:
