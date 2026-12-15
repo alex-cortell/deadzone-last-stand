@@ -148,14 +148,21 @@ func create_profile(player_id: String, username: String, token_hash: String) -> 
 	return load_profile(player_id)
 
 
-func authenticate_profile(player_id: String, token_hash: String) -> Dictionary:
+func authenticate_profile(player_id: String, token_hash: String, recreate_missing := false) -> Dictionary:
 	if not PlayerIdentity.is_valid_uuid(player_id) or not _valid_token_hash(token_hash):
 		return _reject("Credenciales de perfil no validas.")
 	if not _run("SELECT %s FROM profiles WHERE player_id = ? AND token_hash = ?;" % PROFILE_COLUMNS, [player_id, token_hash]):
 		return _error_result(last_error)
-	if db.query_result.is_empty():
-		return _reject("Identidad o token no reconocidos por este servidor.")
-	return _profile_from_row(db.query_result[0])
+	if not db.query_result.is_empty():
+		return _profile_from_row(db.query_result[0])
+	if recreate_missing:
+		# A temporary database can disappear between deployments. Never replace
+		# a profile that already exists with a different token.
+		if not _run("SELECT 1 FROM profiles WHERE player_id = ?;", [player_id]):
+			return _error_result(last_error)
+		if db.query_result.is_empty():
+			return create_profile(player_id, "Operador-%s" % player_id.substr(0, 4).to_upper(), token_hash)
+	return _reject("Identidad o token no reconocidos por este servidor.")
 
 
 func load_profile(player_id: String) -> Dictionary:

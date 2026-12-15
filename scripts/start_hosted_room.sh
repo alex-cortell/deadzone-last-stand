@@ -7,10 +7,14 @@ DEADZONE_WEB_INVITE=$(printf '%s' "$DEADZONE_WEB_INVITE" | tr '+/' '\-_' | sed '
 export DEADZONE_WEB_INVITE
 state_dir=${DEADZONE_STATE_DIR:-/tmp/deadzone-state}
 mkdir -p "$state_dir/pending"
+set --
+if [ "$state_dir" = /tmp/deadzone-state ]; then
+  set -- --ephemeral-profiles
+fi
 export DEADZONE_GATEWAY_PORT="${PORT:-10000}"
 
 godot --headless --path /app res://scenes/network_game.tscn -- --server --web-server \
-  "--profile-db=$state_dir/profiles.sqlite3" "--pending-rewards-dir=$state_dir/pending" &
+  "--profile-db=$state_dir/profiles.sqlite3" "--pending-rewards-dir=$state_dir/pending" "$@" &
 game_pid=$!
 gateway_pid=
 cleanup() {

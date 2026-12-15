@@ -147,6 +147,7 @@ var cosmetic_store_button: Button
 var cosmetic_initial_tab := ""
 var profile_scope := "default"
 var profile_authenticated := false
+var ephemeral_profiles := false
 var profile_status_message := "AUTENTICANDO PERFIL..."
 var profile_data: Dictionary = {}
 var profile_id_by_peer: Dictionary = {}
@@ -267,6 +268,7 @@ func _ready() -> void:
 	var peer: MultiplayerPeer
 	var error: Error
 	if server_mode:
+		ephemeral_profiles = web_transport and args.has("--ephemeral-profiles")
 		profile_database = PROFILE_DATABASE_SCRIPT.new()
 		var database_path := ProjectSettings.globalize_path("user://profiles.sqlite3")
 		for arg in args:
@@ -1045,7 +1047,8 @@ func request_profile_auth(player_id: String, token: String) -> void:
 		)
 	else:
 		result = profile_database.authenticate_profile(
-			player_id, PLAYER_IDENTITY_SCRIPT.hash_token(token)
+			player_id, PLAYER_IDENTITY_SCRIPT.hash_token(token),
+			ephemeral_profiles and token.length() == 64 and token.is_valid_hex_number(false)
 		)
 	if not result.get("ok", false):
 		_send_profile_auth_failure(peer_id, str(result.get("error", "No se pudo validar el perfil.")))
