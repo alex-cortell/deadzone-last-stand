@@ -1,6 +1,7 @@
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const http = require('node:http');
+const net = require('node:net');
 const path = require('node:path');
 const { pipeline } = require('node:stream');
 
@@ -8,6 +9,10 @@ const root = path.resolve(process.argv[2] || 'build/web-client');
 const invite = process.env.DEADZONE_WEB_INVITE || crypto.randomBytes(24).toString('base64url');
 if (!/^[\w-]{32,64}$/.test(invite)) throw new Error('Invalid invite format');
 const prefix = '/' + invite + '/';
+const gatewayPort = Number(process.env.DEADZONE_GATEWAY_PORT || '19093');
+if (!Number.isInteger(gatewayPort) || gatewayPort < 1 || gatewayPort > 65535) {
+  throw new Error('Invalid gateway port');
+}
 const assets = new Map([
   ['index.html', 'text/html; charset=utf-8'],
   ['index.js', 'text/javascript; charset=utf-8'],
@@ -21,8 +26,29 @@ const assets = new Map([
 ]);
 const sockets = new Set();
 
+function checkGameServer(response) {
+  const probe = net.connect(19092, '127.0.0.1');
+  function finish(ready) {
+    if (response.writableEnded || response.destroyed) return;
+    probe.destroy();
+    response.writeHead(ready ? 200 : 503, {
+      'Content-Type': 'text/plain; charset=utf-8',
+      'Cache-Control': 'no-store',
+      'X-Content-Type-Options': 'nosniff',
+    }).end(ready ? 'DEADZONE_READY' : 'DEADZONE_UNAVAILABLE');
+  }
+  response.on('close', () => probe.destroy());
+  probe.setTimeout(1500, () => finish(false));
+  probe.once('error', () => finish(false));
+  probe.once('connect', () => finish(true));
+}
+
 const server = http.createServer((request, response) => {
   const target = request.url.split('?')[0];
+  if (request.method === 'GET' && target === prefix + 'health') {
+    checkGameServer(response);
+    return;
+  }
   const file = target.startsWith(prefix) ? target.slice(prefix.length) || 'index.html' : null;
   if (!['GET', 'HEAD'].includes(request.method) || !assets.has(file)) {
     response.writeHead(404).end();
@@ -57,8 +83,12 @@ server.on('upgrade', (request, browser, head) => {
   const validUpgrade = request.headers.upgrade?.toLowerCase() === 'websocket'
     && request.headers['sec-websocket-version'] === '13'
     && /^[A-Za-z0-9+/]{22}==$/.test(request.headers['sec-websocket-key'] || '');
-  if (request.url !== prefix + 'socket' || !sameOrigin || !validUpgrade || sockets.size >= 16) {
+  if (request.url !== prefix + 'socket' || !sameOrigin || !validUpgrade) {
     browser.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n');
+    return;
+  }
+  if (sockets.size >= 16) {
+    browser.end('HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\n\r\n');
     return;
   }
   sockets.add(browser);
@@ -76,6 +106,8 @@ server.on('upgrade', (request, browser, head) => {
     hostname: '127.0.0.1', port: 19092, path: '/', headers: requestHeaders,
   });
   upstream.on('upgrade', (response, game, pending) => {
+    browser.setNoDelay(true);
+    game.setNoDelay(true);
     browser.write('HTTP/1.1 101 Switching Protocols\r\n');
     for (let index = 0; index < response.rawHeaders.length; index += 2) {
       browser.write(response.rawHeaders[index] + ': ' + response.rawHeaders[index + 1] + '\r\n');
@@ -88,8 +120,16 @@ server.on('upgrade', (request, browser, head) => {
     game.on('close', () => browser.destroy());
     browser.on('close', () => game.destroy());
   });
-  upstream.on('error', () => browser.destroy());
-  upstream.on('response', () => browser.destroy());
+  const unavailable = () => {
+    if (!browser.destroyed) {
+      browser.end('HTTP/1.1 502 Bad Gateway\r\nConnection: close\r\n\r\n');
+    }
+  };
+  upstream.on('error', unavailable);
+  upstream.on('response', response => {
+    response.resume();
+    unavailable();
+  });
   upstream.setTimeout(5000, () => upstream.destroy());
   browser.on('error', () => upstream.destroy());
   browser.on('close', () => {
@@ -99,4 +139,4 @@ server.on('upgrade', (request, browser, head) => {
   upstream.end();
 });
 
-server.listen(19093, '127.0.0.1', () => console.log('WEB_ROOM_PATH=' + prefix));
+server.listen(gatewayPort, '127.0.0.1', () => console.log('WEB_ROOM_PATH=' + prefix));

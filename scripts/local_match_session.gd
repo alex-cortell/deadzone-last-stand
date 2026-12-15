@@ -19,7 +19,7 @@ func ensure_server() -> Dictionary:
 	if OS.has_feature("web") or "--web-client" in OS.get_cmdline_user_args():
 		return {"ready": true, "managed": false}
 	for argument: String in OS.get_cmdline_user_args():
-		if argument.begins_with("--connect="):
+		if argument.begins_with("--connect=") or argument.begins_with("--secure-room="):
 			return {"ready": true, "managed": false}
 	if child_pid > 0 and OS.is_process_running(child_pid) and FileAccess.file_exists(lease + ".ready"):
 		return {"ready": true, "managed": true}

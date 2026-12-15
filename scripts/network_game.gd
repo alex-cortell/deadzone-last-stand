@@ -186,6 +186,17 @@ var bot_fill_target := 8
 var next_bot_audible_steps: Dictionary = {}
 
 
+const RETRY_DELAYS := [1.0, 3.0, 7.0]
+var connection_endpoints: Array[Dictionary] = []
+var connection_index := 0
+var connection_retry := 0
+var connection_deadline := 0
+var reconnect_at := 0
+var connection_generation := 0
+var last_snapshot_received := 0
+var local_profile_scope := ""
+
+
 func _ready() -> void:
 	round_rng.randomize()
 	arena = IronDistrict.new()
@@ -276,35 +287,13 @@ func _ready() -> void:
 			error = enet.create_server(PORT, MAX_PLAYERS)
 			peer = enet
 	else:
+		_configure_client_connection(args, web_transport)
 		build_hud()
-		var address := "127.0.0.1"
-		var connection_port := PORT
-		for arg in args:
-			if arg.begins_with("--connect="):
-				address = arg.trim_prefix("--connect=")
-			elif arg.begins_with("--connect-port="):
-				var port_text := arg.trim_prefix("--connect-port=")
-				connection_port = int(port_text) if port_text.is_valid_int() else 0
-		if web_transport:
-			var socket := WebSocketMultiplayerPeer.new()
-			socket.handshake_timeout = 20.0
-			var url := "ws://%s:%d" % [address, WEB_PORT]
-			if OS.has_feature("web"):
-				url = str(JavaScriptBridge.eval("new URL('socket', window.location.href).href"))
-				url = "wss:" + url.trim_prefix("https:") if url.begins_with("https:") else "ws:" + url.trim_prefix("http:")
-			error = socket.create_client(url)
-			peer = socket
-		else:
-			var enet := ENetMultiplayerPeer.new()
-			error = enet.create_client(address, connection_port) if connection_port > 0 and connection_port <= 65535 and not address.is_empty() else ERR_INVALID_PARAMETER
-			peer = enet
+		_begin_connection()
+		return
 	if error != OK:
 		push_error("No se pudo iniciar el transporte: %s" % error_string(error))
-		if server_mode:
-			get_tree().quit(1)
-		else:
-			connection_message = "Error al iniciar conexion: %s" % error_string(error)
-			web_connection_failed = true
+		get_tree().quit(1)
 		return
 	if server_mode and private_requested and not web_transport:
 		var relay := PRIVATE_ROOM_RELAY.new()
@@ -355,7 +344,7 @@ func build_hud() -> void:
 	smoke_layer.z_index = 5
 	add_child(smoke_layer)
 	smoke_layer.visible = not use_3d_view
-	if OS.has_feature("web") or "--web-client" in OS.get_cmdline_user_args():
+	if OS.has_feature("web") or "--web-client" in OS.get_cmdline_user_args() or (not connection_endpoints.is_empty() and connection_endpoints.back().has("url")):
 		web_room_panel = preload("res://scripts/web_room_panel.gd").new()
 		canvas.add_child(web_room_panel)
 		web_room_panel.start_requested.connect(func(): request_start.rpc_id(1))
@@ -584,13 +573,153 @@ func _peer_disconnected(id: int) -> void:
 		reset_to_lobby()
 
 
+func _configure_client_connection(args: PackedStringArray, web_transport: bool) -> void:
+	var address := "127.0.0.1"
+	var port := PORT
+	var secure_url := ""
+	var explicit_udp := false
+	local_profile_scope = profile_scope
+	for arg in args:
+		if arg.begins_with("--connect="):
+			address = arg.trim_prefix("--connect=")
+			explicit_udp = true
+		elif arg.begins_with("--connect-port="):
+			var value := arg.trim_prefix("--connect-port=")
+			port = value.to_int() if value.is_valid_int() else 0
+			explicit_udp = true
+		elif arg.begins_with("--secure-room="):
+			secure_url = arg.trim_prefix("--secure-room=")
+	if OS.has_feature("web"):
+		var url := str(JavaScriptBridge.eval("new URL('socket', window.location.href).href"))
+		connection_endpoints.append({"url": "ws" + url.substr(4)})
+	elif web_transport:
+		connection_endpoints.append({"url": "ws://%s:%d" % [address, WEB_PORT]})
+	else:
+		connection_endpoints.append({"address": address, "port": port})
+	# A native fallback is explicitly configured by the room operator.
+	if not OS.has_feature("web") and not secure_url.is_empty():
+		var pattern := RegEx.create_from_string("^wss://([A-Za-z0-9.-]+)(:[0-9]{1,5})?(/[A-Za-z0-9_-]{32,64}/socket)$")
+		var match_url := pattern.search(secure_url)
+		if match_url != null:
+			var port_suffix := match_url.get_string(2)
+			if port_suffix.is_empty() or port_suffix == ":443":
+				port_suffix = ""
+			elif not port_suffix.substr(1).to_int() in range(1, 65536):
+				return
+			connection_endpoints.append({
+				"url": secure_url,
+				"origin": "https://" + match_url.get_string(1) + port_suffix,
+			})
+			if not explicit_udp and not web_transport:
+				connection_endpoints.pop_front()
+
+
+func _begin_connection() -> void:
+	connection_generation += 1
+	reconnect_at = 0
+	web_connection_failed = false
+	var endpoint := connection_endpoints[connection_index]
+	var peer: MultiplayerPeer
+	var error: Error
+	profile_scope = local_profile_scope
+	if endpoint.has("url"):
+		var socket := WebSocketMultiplayerPeer.new()
+		socket.handshake_timeout = 8.0
+		if endpoint.has("origin"):
+			socket.handshake_headers = PackedStringArray(["Origin: " + endpoint.origin])
+			# Never present a LAN profile token to a different authority.
+			profile_scope = ("wss-" + (local_profile_scope + endpoint.origin).sha256_text()).substr(0, 32)
+		error = socket.create_client(endpoint.url)
+		peer = socket
+		connection_message = "Conectando por WSS…" if endpoint.url.begins_with("wss:") else "Conectando por WebSocket…"
+	else:
+		var enet := ENetMultiplayerPeer.new()
+		var port: int = endpoint.port
+		error = enet.create_client(endpoint.address, port) if port > 0 and port <= 65535 and not endpoint.address.is_empty() else ERR_INVALID_PARAMETER
+		peer = enet
+		connection_message = "Conectando por ENet (UDP)…"
+	if error != OK:
+		peer.close()
+		_handle_connection_loss("No se pudo iniciar el transporte (%s)." % error_string(error))
+		return
+	multiplayer.multiplayer_peer = peer
+	connection_deadline = Time.get_ticks_msec() + (9000 if endpoint.has("url") else 4000)
+
+
+func _poll_connection() -> void:
+	var now := Time.get_ticks_msec()
+	if profile_authenticated and now - last_snapshot_received > 12000:
+		_handle_connection_loss("La sala dejó de enviar datos de partida.")
+		return
+	if reconnect_at > 0 and now >= reconnect_at:
+		_begin_connection()
+	elif connection_deadline > 0 and now >= connection_deadline:
+		var reason := "El servidor no respondió al validar el perfil." if connected else "El transporte agotó el tiempo de espera."
+		_handle_connection_loss(reason)
+
+
+func _handle_connection_loss(reason: String) -> void:
+	if connection_endpoints.is_empty() or reconnect_at > 0:
+		return
+	var was_connected := connected
+	var peer := multiplayer.multiplayer_peer
+	multiplayer.multiplayer_peer = null
+	if peer != null:
+		peer.close()
+	connection_deadline = 0
+	_reset_client_connection_state()
+	connection_message = reason
+	if not was_connected and connection_index + 1 < connection_endpoints.size():
+		connection_index += 1
+		reconnect_at = Time.get_ticks_msec() + 1
+	elif connection_retry < RETRY_DELAYS.size():
+		reconnect_at = Time.get_ticks_msec() + int(RETRY_DELAYS[connection_retry] * 1000)
+		connection_retry += 1
+		connection_message += " Reintentando (%d/%d)…" % [connection_retry, RETRY_DELAYS.size()]
+	else:
+		web_connection_failed = true
+		_probe_gateway(connection_generation)
+	push_warning(connection_message)
+
+
+func _probe_gateway(generation: int) -> void:
+	var endpoint := connection_endpoints[connection_index]
+	if not endpoint.has("url") or not endpoint.url.ends_with("/socket"):
+		return
+	var probe := HTTPRequest.new()
+	probe.timeout = 4.0
+	add_child(probe)
+	var url: String = ("http" + endpoint.url.substr(2)).trim_suffix("socket") + "health"
+	var error := probe.request(url)
+	if error != OK:
+		probe.queue_free()
+		return
+	probe.request_completed.connect(func(result: int, code: int, _headers: PackedStringArray, body: PackedByteArray):
+		probe.queue_free()
+		if generation != connection_generation or connected:
+			return
+		if result == HTTPRequest.RESULT_SUCCESS and body.get_string_from_utf8() == "DEADZONE_READY" and code == 200:
+			connection_message += " La web y el puerto de juego responden. No se completó la conexión WebSocket o el acceso a la sala."
+		elif result == HTTPRequest.RESULT_SUCCESS and body.get_string_from_utf8() == "DEADZONE_UNAVAILABLE" and code == 503:
+			connection_message += " La web está accesible, pero el servidor de partida está detenido."
+		elif result == HTTPRequest.RESULT_CANT_RESOLVE:
+			connection_message += " No se pudo resolver el nombre del servidor."
+		elif result == HTTPRequest.RESULT_TLS_HANDSHAKE_ERROR:
+			connection_message += " Falló la verificación TLS."
+		else:
+			connection_message += " No se pudo comprobar el servidor web desde esta red."
+	)
+
+
 func _connected_to_server() -> void:
 	connected = true
+	connection_deadline = Time.get_ticks_msec() + 8000
 	connection_message = "Conectado; validando perfil..."
 	profile_authenticated = false
 	profile_status_message = "AUTENTICANDO PERFIL..."
 	var credentials: Dictionary = PLAYER_IDENTITY_SCRIPT.load_credentials(profile_scope)
 	if credentials.has("error"):
+		connection_deadline = 0
 		profile_status_message = str(credentials.error)
 		connection_message = profile_status_message
 		web_connection_failed = true
@@ -602,13 +731,14 @@ func _connected_to_server() -> void:
 
 
 func _connection_failed() -> void:
-	connected = false
-	connection_message = "No se pudo conectar al servidor."
-	web_connection_failed = true
-	push_warning(connection_message)
+	_handle_connection_loss("No se pudo establecer la conexión de juego.")
 
 
 func _server_disconnected() -> void:
+	_handle_connection_loss("Se perdió la conexión con la sala.")
+
+
+func _reset_client_connection_state() -> void:
 	connected = false
 	if performance_monitor != null:
 		performance_monitor.rtt_ms = -1
@@ -623,15 +753,27 @@ func _server_disconnected() -> void:
 			overlay.hide()
 	if royale_hud != null and royale_hud.map_open:
 		royale_hud.toggle_map()
-	connection_message = "Servidor desconectado. ESC para volver al lobby y reintentar."
-	web_connection_failed = true
-	push_warning(connection_message)
+	phase = "lobby"
+	snapshots.clear()
+	latest_snapshot.clear()
+	pending_snapshot_parts.clear()
+	pending_snapshot_sequence = -1
+	completed_snapshot_sequence = -1
+	spectator_target = 0
+	for actor in actors.values():
+		actor.queue_free()
+	actors.clear()
 
 
 func _retry_web_room() -> void:
-	var error := get_tree().reload_current_scene()
-	if error != OK:
-		push_error("No se pudo reintentar la conexión: %s" % error_string(error))
+	if multiplayer.multiplayer_peer != null:
+		var peer := multiplayer.multiplayer_peer
+		multiplayer.multiplayer_peer = null
+		peer.close()
+	_reset_client_connection_state()
+	connection_index = 0
+	connection_retry = 0
+	_begin_connection()
 
 
 func _return_to_bastion() -> void:
@@ -923,6 +1065,7 @@ func _send_profile_auth_failure(peer_id: int, message: String) -> void:
 func receive_profile_auth(success: bool, message: String, player_id: String, token: String, profile: Dictionary) -> void:
 	if server_mode:
 		return
+	connection_deadline = 0
 	if not success:
 		profile_authenticated = false
 		profile_status_message = message
@@ -942,6 +1085,8 @@ func receive_profile_auth(success: bool, message: String, player_id: String, tok
 			multiplayer.multiplayer_peer.disconnect_peer(1)
 		return
 	profile_authenticated = true
+	last_snapshot_received = Time.get_ticks_msec()
+	connection_retry = 0
 	profile_data = profile.duplicate(true)
 	var cache_error := PLAYER_IDENTITY_SCRIPT.save_cosmetic_cache(profile_scope, player_id, profile_data)
 	if cache_error != OK:
@@ -2840,7 +2985,12 @@ func send_snapshot(snapshot: Dictionary) -> void:
 	var shared_sizes := _snapshot_sizes(shared_chunks)
 	if shared_sizes.is_empty():
 		return
+	var websocket := multiplayer.multiplayer_peer as WebSocketMultiplayerPeer
 	for id in active_peers():
+		if websocket != null:
+			var socket := websocket.get_peer(id)
+			if socket == null or socket.get_current_outbound_buffered_amount() > 32768:
+				continue
 		var private_chunks: Array[Dictionary] = []
 		if actors.has(id):
 			private_chunks = inventory_snapshot_chunks(actors[id])
@@ -2883,6 +3033,10 @@ func active_peers() -> Array[int]:
 		if peer is ENetMultiplayerPeer:
 			var connection: ENetPacketPeer = peer.get_peer(id)
 			if connection == null or connection.get_state() != ENetPacketPeer.STATE_CONNECTED or connection.get_channels() == 0:
+				continue
+		elif peer is WebSocketMultiplayerPeer:
+			var connection: WebSocketPeer = peer.get_peer(id)
+			if connection == null or connection.get_ready_state() != WebSocketPeer.STATE_OPEN:
 				continue
 		result.append(id)
 	return result
@@ -2937,6 +3091,7 @@ func collect_snapshot_chunk(frame: int, index: int, total: int, chunk: Dictionar
 func receive_snapshot(snapshot: Dictionary) -> void:
 	if server_mode:
 		return
+	last_snapshot_received = Time.get_ticks_msec()
 	latest_snapshot = snapshot
 	phase = snapshot.phase
 	if deployment_loading != null:
@@ -3032,7 +3187,6 @@ func receive_snapshot(snapshot: Dictionary) -> void:
 			actor.setup_body(2)
 			actors[id] = actor
 		var actor: NetworkOperator = actors[id]
-		actor.position = actor.position.lerp(data.position, 0.45)
 		actor.facing = data.facing
 		actor.ground_height = float(data.get("ground_height", 0.0))
 		actor.aim_pitch = float(data.get("pitch", 0.0))
@@ -3270,10 +3424,12 @@ func show_shot(origin: Vector2, end: Vector2, origin_y: float = 0.99, end_y: flo
 func _process(delta: float) -> void:
 	if (server_mode and not reference_mode) or status == null:
 		return
+	if not server_mode:
+		_poll_connection()
 	for container_id in container_open_progress.keys():
 		if bool(container_visuals.get(container_id, {}).get("opened", false)):
 			container_open_progress[container_id] = minf(1.0, float(container_open_progress[container_id]) + delta * 2.4)
-	if not connected:
+	if not connected or not profile_authenticated:
 		status.text = connection_message
 	if web_room_panel != null:
 		var waiting_for_profile := not connected or not profile_authenticated
@@ -3290,7 +3446,7 @@ func _process(delta: float) -> void:
 			actor.reload_remaining = maxf(0.0, actor.reload_remaining - delta)
 			actor.cooldown = maxf(0.0, actor.cooldown - delta)
 			var previous_position := actor.position
-			actor.position = actor.position.lerp(snapshots[id].position, minf(delta * 16.0, 1.0))
+			actor.position = actor.position.lerp(snapshots[id].position, 1.0 - exp(-24.0 * delta))
 			actor.velocity = (actor.position - previous_position) / delta if delta > 0.0 else Vector2.ZERO
 			actor.update_visual(delta)
 	var followed := 1 if reference_mode else (multiplayer.get_unique_id() if connected else 0)

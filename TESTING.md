@@ -280,3 +280,11 @@ Las capturas de referencia se guardan en Medio. Se conserva Compatibility como i
 - Dificultad de bots. `district_bot_test.gd` dio PASS al verificar que los bots de dificultad 0 esperan aproximadamente un segundo tras adquirir un objetivo, disparan en ráfagas cortas y mantienen una pausa entre ráfagas. La sala web arranca con dificultad 0 y se comprobó su negociación WebSocket después del reinicio.
 - Flujo de sala web. En el enlace HTTPS se comprobó que **Compartir enlace** muestra y selecciona la invitación. Dos pestañas con el mismo perfil reprodujeron el rechazo esperado. Al volver al menú en la primera, **Reintentar conexión** autenticó el mismo perfil en la segunda. En el cliente web servido por loopback, mantener la flecha derecha durante la caída giró el encuadre y la brújula. Pasaron `network_rules_test.gd` y la exportación web.
 - Cámara web con ratón. En una partida con bots desde un cliente web servido por loopback, se movió el ratón sin hacer clic ni capturar el puntero. La cámara y el rumbo cambiaron de 033° a 121°. La exportación actualizada se comprobó también en la URL HTTPS.
+
+### Compatibilidad WSS y reconexión
+
+```sh
+sh tests/run_web_transport_test.sh /ruta/absoluta/a/godot
+```
+
+Requiere Node.js y OpenSSL. Arranca Godot y el gateway en loopback, y un proxy WSS con un certificado de prueba confiado únicamente dentro del proyecto temporal. Dos procesos cliente prueban ENet contra un receptor que descarta todo UDP, cambian a WSS con 100 ms añadidos en cada sentido, se autentican y ven el mismo roster. Tras un reinicio del servidor, ambos recuperan su perfil y el roster, inician una ronda y reciben el estado autoritativo de despliegue y de los dos jugadores. Se verifican los tres marcadores `PASS: WSS ...` de ambos clientes y el estado de salud antes y durante el corte. Esta prueba local no implica que una Wi‑Fi institucional permita el dominio o WSS.
