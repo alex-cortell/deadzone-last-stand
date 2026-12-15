@@ -60,3 +60,13 @@ Si Tailscale está activo pero no llega la conexión, revisa que el invitado alc
 Usad la aplicación de escritorio actualizada. En **JUGAR**, el anfitrión pulsa **Crear sala LAN**, elige la IPv4 privada de la red compartida y copia la IP que aparece en el lobby. En los otros equipos, pulsad **Unirse por IP local** y pegad esa IP. Cuando aparezcan todos en la lista, el anfitrión pulsa **Iniciar partida**. No hace falta un servicio externo ni configurar el router. El anfitrión debe mantener el juego abierto.
 
 El servidor autoritativo sigue escuchando en loopback. Solo durante la sesión LAN, un puente ENet escucha en UDP 19091 en la IPv4 privada elegida. Acepta orígenes IPv4 privados y se cierra cuando el anfitrión sale de la sala. Usad esta opción en una red de confianza. Las redes de invitados o de centros educativos pueden impedir las conexiones entre equipos. El cliente web de Render sigue siendo la opción para jugar desde el navegador.
+
+## Abrir el juego en el navegador por IP y puerto
+
+El anfitrión puede abrir una sala web LAN desde el proyecto. El servidor de partida escucha en loopback y el gateway sirve la página en la IPv4 privada elegida. En los otros equipos basta con abrir la dirección `http://IP:puerto/` indicada por el proceso y pulsar **Battle Royale 3D**. El anfitrión abre esa misma dirección y espera a sus amigos en **Jugadores conectados**.
+
+```sh
+sh scripts/start_browser_lan.sh /ruta/a/godot 192.168.1.20 19195
+```
+
+El anfitrión necesita Godot con la plantilla de exportación web y Node.js. El modo admite navegadores de escritorio con WebGL 2, usa HTTP sin cifrado en la red local y se ejecuta sin audio porque el motor web necesita AudioWorklet para el sonido. Los perfiles se guardan en la base separada de esta sala. En redes que aíslan los equipos, los demás jugadores pueden necesitar otra Wi‑Fi compartida. [Exportación web de Godot](https://docs.godotengine.org/en/latest/tutorials/export/exporting_for_web.html)

@@ -300,3 +300,5 @@ Para la ruta WSS de instantáneas completas, `tests/run_web_transport_test.sh` v
 ### Sala LAN de escritorio
 
 Prueba local realizada con dos procesos Godot independientes. El anfitrión conectó al servidor gestionado por loopback y el invitado entró por la IPv4 privada del Mac y UDP 19091. Ambos registraron `PASS: LAN roster with both peers` y `PASS: LAN deployment and authoritative player state`. Se comprobó visualmente el menú **JUGAR** de la exportación macOS. Separar equipos físicos requiere una red que permita tráfico entre sus clientes.
+
+Sala web LAN comprobada desde el navegador del anfitrión usando su IPv4 privada y el puerto 19195. Cargó THE BASTION y mostró al jugador autenticado en la sala WSS/WS. La prueba en otro equipo físico queda pendiente.

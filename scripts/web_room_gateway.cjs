@@ -6,11 +6,21 @@ const path = require('node:path');
 const { pipeline } = require('node:stream');
 
 const root = path.resolve(process.argv[2] || 'build/web-client');
+function isPrivateIPv4(address) {
+  if (net.isIP(address) !== 4) return false;
+  const [first, second] = address.split('.').map(Number);
+  return first === 10 || (first === 172 && second >= 16 && second <= 31)
+    || (first === 192 && second === 168);
+}
+
+const gatewayHost = process.env.DEADZONE_GATEWAY_HOST || '127.0.0.1';
+const lanMode = process.env.DEADZONE_BROWSER_LAN === '1';
 const invite = process.env.DEADZONE_WEB_INVITE || crypto.randomBytes(24).toString('base64url');
 if (!/^[\w-]{32,64}$/.test(invite)) throw new Error('Invalid invite format');
-const prefix = '/' + invite + '/';
-const gatewayHost = process.env.DEADZONE_GATEWAY_HOST || '127.0.0.1';
-if (!['127.0.0.1', '0.0.0.0'].includes(gatewayHost)) throw new Error('Invalid gateway host');
+const prefix = lanMode ? '/' : '/' + invite + '/';
+if (lanMode ? !isPrivateIPv4(gatewayHost) : !['127.0.0.1', '0.0.0.0'].includes(gatewayHost)) {
+  throw new Error('Invalid gateway host');
+}
 if (gatewayHost === '0.0.0.0' && !process.env.DEADZONE_WEB_INVITE) {
   throw new Error('A stable invitation is required when the gateway is exposed');
 }
@@ -32,7 +42,26 @@ const assets = new Map([
   ['index.audio.worklet.js', 'text/javascript; charset=utf-8'],
   ['index.audio.position.worklet.js', 'text/javascript; charset=utf-8'],
 ]);
+// The single-threaded LAN build runs without browser-only secure APIs.
+const lanAdapter = Buffer.from(`
+if (!window.isSecureContext) {
+  window.AudioContext = undefined;
+  window.webkitAudioContext = undefined;
+  const missingFeatures = Engine.getMissingFeatures;
+  Engine.getMissingFeatures = options => missingFeatures(options)
+    .filter(feature => options.threads || !feature.startsWith('Secure Context'));
+}
+`);
+const lanPage = lanMode ? Buffer.from(fs.readFileSync(path.join(root, 'index.html'), 'utf8')
+  .replace('<script src="index.js"></script>', '<script src="index.js"></script><script src="lan-adapter.js"></script>')) : null;
+if (lanMode && !lanPage.includes('lan-adapter.js')) throw new Error('Unsupported Godot web shell');
+
 const sockets = new Set();
+
+function acceptsLanRequest(request) {
+  return request.headers.host === gatewayHost + ':' + gatewayPort
+    && isPrivateIPv4(request.socket.remoteAddress);
+}
 
 function checkGameServer(response) {
   function finish(ready) {
@@ -59,9 +88,25 @@ function checkGameServer(response) {
 }
 
 const server = http.createServer((request, response) => {
+  if (lanMode && !acceptsLanRequest(request)) {
+    response.writeHead(403).end();
+    return;
+  }
   const target = request.url.split('?')[0];
   if (request.method === 'GET' && (target === prefix + 'health' || (gatewayHost === '0.0.0.0' && target === '/healthz'))) {
     checkGameServer(response);
+    return;
+  }
+  if (lanMode && ['GET', 'HEAD'].includes(request.method)
+    && ['/', '/index.html', '/lan-adapter.js'].includes(target)) {
+    const script = target === '/lan-adapter.js';
+    const body = script ? lanAdapter : lanPage;
+    response.writeHead(200, {
+      'Content-Type': script ? 'text/javascript; charset=utf-8' : 'text/html; charset=utf-8',
+      'Content-Length': body.length,
+      'Cache-Control': 'no-store',
+      'X-Content-Type-Options': 'nosniff',
+    }).end(request.method === 'HEAD' ? undefined : body);
     return;
   }
   const file = target.startsWith(prefix) ? target.slice(prefix.length) || 'index.html' : null;
@@ -98,7 +143,8 @@ server.on('upgrade', (request, browser, head) => {
   const validUpgrade = request.headers.upgrade?.toLowerCase() === 'websocket'
     && request.headers['sec-websocket-version'] === '13'
     && /^[A-Za-z0-9+/]{22}==$/.test(request.headers['sec-websocket-key'] || '');
-  if (request.url !== prefix + 'socket' || !sameOrigin || !validUpgrade) {
+  if ((lanMode && !acceptsLanRequest(request))
+    || request.url !== prefix + 'socket' || !sameOrigin || !validUpgrade) {
     browser.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n');
     return;
   }
@@ -155,6 +201,7 @@ server.on('upgrade', (request, browser, head) => {
 });
 
 server.listen(gatewayPort, gatewayHost, () => {
-  if (gatewayHost === '127.0.0.1') console.log('WEB_ROOM_PATH=' + prefix);
+  if (lanMode) console.log('LAN_URL=http://' + gatewayHost + ':' + gatewayPort + '/');
+  else if (gatewayHost === '127.0.0.1') console.log('WEB_ROOM_PATH=' + prefix);
   else console.log('DEADZONE gateway listening');
 });
