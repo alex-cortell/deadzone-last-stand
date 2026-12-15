@@ -35,20 +35,27 @@ const assets = new Map([
 const sockets = new Set();
 
 function checkGameServer(response) {
-  const probe = net.connect(19092, '127.0.0.1');
   function finish(ready) {
     if (response.writableEnded || response.destroyed) return;
-    probe.destroy();
     response.writeHead(ready ? 200 : 503, {
       'Content-Type': 'text/plain; charset=utf-8',
       'Cache-Control': 'no-store',
       'X-Content-Type-Options': 'nosniff',
     }).end(ready ? 'DEADZONE_READY' : 'DEADZONE_UNAVAILABLE');
   }
+  if (process.env.DEADZONE_READY_FILE) {
+    fs.access(process.env.DEADZONE_READY_FILE, error => finish(!error));
+    return;
+  }
+  const probe = net.connect(19092, '127.0.0.1');
+  function finishProbe(ready) {
+    probe.destroy();
+    finish(ready);
+  }
   response.on('close', () => probe.destroy());
-  probe.setTimeout(1500, () => finish(false));
-  probe.once('error', () => finish(false));
-  probe.once('connect', () => finish(true));
+  probe.setTimeout(1500, () => finishProbe(false));
+  probe.once('error', () => finishProbe(false));
+  probe.once('connect', () => finishProbe(true));
 }
 
 const server = http.createServer((request, response) => {

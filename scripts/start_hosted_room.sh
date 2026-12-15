@@ -12,6 +12,8 @@ if [ "$state_dir" = /tmp/deadzone-state ]; then
   set -- --ephemeral-profiles
 fi
 export DEADZONE_GATEWAY_PORT="${PORT:-10000}"
+ready_dir=$(mktemp -d)
+export DEADZONE_READY_FILE="$ready_dir/ready"
 
 godot --headless --path /app res://scenes/network_game.tscn -- --server --web-server \
   "--profile-db=$state_dir/profiles.sqlite3" "--pending-rewards-dir=$state_dir/pending" "$@" &
@@ -21,6 +23,8 @@ cleanup() {
   kill "$game_pid" 2>/dev/null || true
   if [ -n "$gateway_pid" ]; then kill "$gateway_pid" 2>/dev/null || true; fi
   wait 2>/dev/null || true
+  rm -f "$DEADZONE_READY_FILE"
+  rmdir "$ready_dir"
 }
 trap cleanup EXIT
 trap 'exit 0' INT TERM

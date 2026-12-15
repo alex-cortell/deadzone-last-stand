@@ -148,6 +148,7 @@ var cosmetic_initial_tab := ""
 var profile_scope := "default"
 var profile_authenticated := false
 var ephemeral_profiles := false
+var hosted_ready_path := ""
 var profile_status_message := "AUTENTICANDO PERFIL..."
 var profile_data: Dictionary = {}
 var profile_id_by_peer: Dictionary = {}
@@ -269,6 +270,8 @@ func _ready() -> void:
 	var error: Error
 	if server_mode:
 		ephemeral_profiles = web_transport and args.has("--ephemeral-profiles")
+		if web_transport:
+			hosted_ready_path = OS.get_environment("DEADZONE_READY_FILE")
 		profile_database = PROFILE_DATABASE_SCRIPT.new()
 		var database_path := ProjectSettings.globalize_path("user://profiles.sqlite3")
 		for arg in args:
@@ -325,6 +328,13 @@ func _ready() -> void:
 			ready_file.store_string("READY")
 			ready_file.close()
 			fill_bots = true
+		if not hosted_ready_path.is_empty():
+			var readiness := FileAccess.open(hosted_ready_path, FileAccess.WRITE)
+			if readiness == null:
+				push_error("No se pudo indicar que la sala está lista.")
+				get_tree().quit(1)
+				return
+			readiness.close()
 		if web_transport:
 			print("Servidor web escuchando en 127.0.0.1:%d TCP" % WEB_PORT)
 		else:
@@ -1594,7 +1604,7 @@ func _physics_process(delta: float) -> void:
 				connection_message = "ESPACIO: SALTAR  /  F: PARACAÍDAS  /  WASD: DIRIGIR"
 			elif phase == "finished":
 				connection_message = ("VICTORIA" if winner_id == 1 else "PARTIDA TERMINADA") + "  /  ENTER: REPETIR  /  ESC: MENÚ"
-		elif not reference_mode and send_timer >= INPUT_INTERVAL:
+		elif not reference_mode and send_timer >= _server_snapshot_interval():
 			send_timer = 0.0
 			if not participants.is_empty():
 				send_snapshot(make_snapshot())
@@ -2997,6 +3007,12 @@ func receive_room_roster(roster: PackedStringArray) -> void:
 	room_roster = roster
 
 
+func _server_snapshot_interval() -> float:
+	if not hosted_ready_path.is_empty() and phase in ["lobby", "finished"]:
+		return 0.2
+	return INPUT_INTERVAL
+
+
 func send_snapshot(snapshot: Dictionary) -> void:
 	if phase == "lobby":
 		var roster := _room_roster()
@@ -3007,16 +3023,32 @@ func send_snapshot(snapshot: Dictionary) -> void:
 	snapshot_sequence += 1
 	if full_match_test_mode:
 		test_snapshot_count += 1
+	var recipients := active_peers()
+	var websocket := multiplayer.multiplayer_peer as WebSocketMultiplayerPeer
+	if websocket != null and not full_match_test_mode:
+		var needs_chunks: Array[int] = []
+		for id in recipients:
+			var socket := websocket.get_peer(id)
+			if socket == null or socket.get_current_outbound_buffered_amount() > 32768:
+				continue
+			var payload := snapshot.duplicate()
+			if actors.has(id):
+				payload["inventory_state"] = actors[id].inventory_state_snapshot()
+			payload["result"] = make_player_result(id)
+			# TCP already handles segmentation. Keep the existing RPC format so
+			# browsers that have not refreshed can still receive the update.
+			if var_to_bytes(payload).size() <= 30000:
+				receive_snapshot_chunk.rpc_id(id, snapshot_sequence, 0, 1, payload)
+			else:
+				needs_chunks.append(id)
+		recipients = needs_chunks
+	if recipients.is_empty():
+		return
 	var shared_chunks := snapshot_chunks(snapshot)
 	var shared_sizes := _snapshot_sizes(shared_chunks)
 	if shared_sizes.is_empty():
 		return
-	var websocket := multiplayer.multiplayer_peer as WebSocketMultiplayerPeer
-	for id in active_peers():
-		if websocket != null:
-			var socket := websocket.get_peer(id)
-			if socket == null or socket.get_current_outbound_buffered_amount() > 32768:
-				continue
+	for id in recipients:
 		var private_chunks: Array[Dictionary] = []
 		if actors.has(id):
 			private_chunks = inventory_snapshot_chunks(actors[id])

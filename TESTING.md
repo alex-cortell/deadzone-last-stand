@@ -294,3 +294,5 @@ El workflow **Validar el contenedor multijugador** construye la imagen Linux, es
 ### Audio de lobby, despliegue y combate
 
 Comprobar el tema de THE BASTION y el pulso de partida con los controles de volumen existentes. En navegador, interactuar una vez para activar el audio. Desde el transporte, saltar, abrir el paracaídas y aterrizar. Comprobar motor, viento, apertura y aterrizaje. Probar pasos, recibir daño, disparar fusil y pistola contra metal y hormigón y verificar el aviso de resultado. Probar los volúmenes Música y Efectos por separado.
+
+Para la ruta WSS de instantáneas completas, `tests/run_web_transport_test.sh` verifica que dos clientes reciben la sala y los dos operadores durante el despliegue sin UDP. La prueba `tests/run_network_test.sh` verifica el transporte ENet con sus fragmentos habituales. El contenedor comprueba la marca de disponibilidad con `/healthz`.
