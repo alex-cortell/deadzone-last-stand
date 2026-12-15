@@ -68,3 +68,5 @@ Las descargas se cotejaron individualmente con tamaño y MD5 del manifiesto ofic
 **Simulación de fragmentos y deformación de vela**. Las tres formas de fragmento, su material y el shader de deformación son contenido generado por el código propio del proyecto. Se mantienen los recursos y licencias previamente documentados para la barrera y el paracaídas.
 
 **Herrajes de cofres**. El asa y el pestillo reutilizan dos mallas del modelo Ammo Box de Jule Bielitz, Poly Haven, CC0. Los originales se mantienen intactos y se cambian escala y ubicación en Godot. Las ondas posicionales de cierre y apertura se generan mediante código propio.
+
+**Banda sonora y efectos de DEADZONE.** Dos pistas originales, `bastion_theme.wav` y `district_pulse.wav`, y doce efectos de despliegue, pasos, pistola, impactos, daño y resultado. Son recursos propios de DEADZONE, generados para esta actualización mediante síntesis de tonos, ruido filtrado y envolventes. No contienen muestras ni música de terceros. Los sonidos de fusil y recarga preexistentes conservan sus licencias indicadas arriba.

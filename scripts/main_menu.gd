@@ -48,6 +48,11 @@ func _ready() -> void:
 		if credentials.get("registered", false):
 			cached_profile = PLAYER_IDENTITY_SCRIPT.load_cosmetic_cache(scope, str(credentials.player_id))
 	_create_audio_buses()
+	if DisplayServer.get_name() != "headless":
+		var audio := preload("res://scripts/match_audio.gd")
+		var music := audio.make_player(self, "Music", -10.0)
+		music.stream = audio.loop_stream(preload("res://assets/audio/bastion_theme.wav"))
+		music.play()
 	_build_3d_stage()
 	_build_overlay()
 	_select_section("JUGAR", false)

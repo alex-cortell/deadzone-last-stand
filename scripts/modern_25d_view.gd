@@ -69,7 +69,15 @@ var last_blackout_state := -1
 var smoke_nodes: Array[MeshInstance3D] = []
 var tracer_mesh: ImmediateMesh
 var tracer_instance: MeshInstance3D
+const RIFLE_AUDIO := preload("res://assets/audio/gunfire_sfx.wav")
+const PISTOL_AUDIO := preload("res://assets/audio/pistol_shot.wav")
+const IMPACT_AUDIO := {
+	"metal": preload("res://assets/audio/impact_metal.wav"),
+	"concrete": preload("res://assets/audio/impact_concrete.wav"),
+}
 var shot_audio: Array[AudioStreamPlayer3D] = []
+var impact_audio: Array[AudioStreamPlayer3D] = []
+var next_impact_audio := 0
 var next_shot_audio := 0
 var zone_mesh: TorusMesh
 var zone_instance: MeshInstance3D
@@ -1039,6 +1047,16 @@ func play_impact_effect(origin: Vector2, height: float, endpoint: Vector2, end_h
 			shot_effects.append(effect)
 	var muzzle := map_point(origin, height)
 	var point := map_point(endpoint, end_height)
+	if IMPACT_AUDIO.has(impact):
+		if impact_audio.is_empty():
+			for index in 5:
+				impact_audio.append(_make_spatial_voice(-18.0, 25.0))
+		var voice := impact_audio[next_impact_audio]
+		next_impact_audio = (next_impact_audio + 1) % impact_audio.size()
+		voice.position = point
+		voice.stream = IMPACT_AUDIO[impact]
+		voice.pitch_scale = randf_range(0.89, 1.12)
+		voice.play()
 	muzzle += muzzle.direction_to(point) * minf(0.68, muzzle.distance_to(point) * 0.65)
 	shot_effects[next_shot_effect].show_event(muzzle, point, normal, impact, weapon == "rifle")
 	next_shot_effect = (next_shot_effect + 1) % shot_effects.size()
@@ -1064,22 +1082,25 @@ func play_shot_audio(origin: Vector2, height: float, weapon: String = "rifle") -
 	if DisplayServer.get_name() == "headless":
 		return
 	if shot_audio.is_empty():
-		var cue := preload("res://assets/audio/gunfire_sfx.wav")
 		for index in 8:
-			var voice := AudioStreamPlayer3D.new()
-			voice.stream = cue
-			voice.volume_db = -12.0
-			voice.max_distance = 36.0
-			voice.unit_size = 5.0
-			if AudioServer.get_bus_index("SFX") >= 0:
-				voice.bus = "SFX"
-			add_child(voice)
-			shot_audio.append(voice)
+			shot_audio.append(_make_spatial_voice(-10.0, 42.0))
 	var player := shot_audio[next_shot_audio]
 	next_shot_audio = (next_shot_audio + 1) % shot_audio.size()
 	player.position = map_point(origin, height)
-	player.pitch_scale = 1.0 if weapon == "rifle" else 1.27
+	player.stream = RIFLE_AUDIO if weapon == "rifle" else PISTOL_AUDIO
+	player.pitch_scale = randf_range(0.96, 1.04)
 	player.play()
+
+
+func _make_spatial_voice(volume: float, distance_limit: float) -> AudioStreamPlayer3D:
+	var voice := AudioStreamPlayer3D.new()
+	voice.volume_db = volume
+	voice.max_distance = distance_limit
+	voice.unit_size = 5.0
+	if AudioServer.get_bus_index("SFX") >= 0:
+		voice.bus = "SFX"
+	add_child(voice)
+	return voice
 
 
 func _add_box(

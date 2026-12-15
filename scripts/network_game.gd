@@ -331,7 +331,13 @@ func _ready() -> void:
 			print("FULL_MATCH_TEST_MODE scale=%.2f" % full_match_test_time_scale)
 
 
+var match_audio: Node
+
+
 func build_hud() -> void:
+	if DisplayServer.get_name() != "headless":
+		match_audio = preload("res://scripts/match_audio.gd").new()
+		add_child(match_audio)
 	camera = Camera2D.new()
 	camera.limit_left = int(IronDistrict.BOUNDS.position.x)
 	camera.limit_top = int(IronDistrict.BOUNDS.position.y)
@@ -2480,7 +2486,9 @@ func server_fire(actor: NetworkOperator, source_id: int) -> void:
 		var absorbed := minf(target.armor, weapon.damage)
 		target.armor -= int(absorbed)
 		target.take_damage(weapon.damage - absorbed)
-	if not reference_mode:
+	if reference_mode:
+		show_shot(ROYALE_PHYSICS.ground_point(trace.from), ROYALE_PHYSICS.ground_point(trace.to), trace.from.y, trace.to.y, source_id, trace.impact, trace.normal, weapon_name)
+	else:
 		for id in active_peers():
 			show_shot.rpc_id(id, ROYALE_PHYSICS.ground_point(trace.from), ROYALE_PHYSICS.ground_point(trace.to), trace.from.y, trace.to.y, source_id, trace.impact, trace.normal, weapon_name)
 
@@ -3465,6 +3473,9 @@ func _process(delta: float) -> void:
 			actor.velocity = (actor.position - previous_position) / delta if delta > 0.0 else Vector2.ZERO
 			actor.update_visual(delta)
 	var followed := 1 if reference_mode else (multiplayer.get_unique_id() if connected else 0)
+	if match_audio != null:
+		var audio_phase := phase if followed != 0 else "lobby"
+		match_audio.update_match(delta, audio_phase, actors.get(followed))
 	if snapshots.has(followed) and not snapshots[followed].alive:
 		if spectator_target == 0 or not snapshots.get(spectator_target, {}).get("alive", false):
 			cycle_spectator_target()
