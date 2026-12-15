@@ -17,7 +17,7 @@ const COSMETIC_SLOT_ORDER := [
 	"parachute", "contrail", "gesture", "celebration", "banner", "emblem", "title"
 ]
 const INPUT_INTERVAL := 0.05
-const WEB_INPUT_INTERVAL := 1.0 / 60.0
+const WEB_INPUT_INTERVAL := 1.0 / 30.0
 const INPUT_TIMEOUT_MS := 500
 const ROUND_DURATION := 180.0
 const COUNTDOWN_DURATION := 3.0
@@ -204,6 +204,7 @@ var next_match_render_msec := 0
 var next_web_quality_check_msec := 0
 var web_render_scale_reduced := false
 var local_prediction_movement := Vector2.ZERO
+var local_prediction_velocity := Vector2.ZERO
 var local_prediction_aim := Vector2.RIGHT
 var local_prediction_active := false
 
@@ -1690,6 +1691,11 @@ func send_controls() -> void:
 	if aim.length_squared() < 0.0001:
 		aim = Vector2.RIGHT
 	local_prediction_movement = movement
+	local_prediction_velocity = local_prediction_velocity.move_toward(
+		movement * PlayerOperator.WALK_SPEED,
+		(ROYALE_PHYSICS.GROUND_DECELERATION if movement.is_zero_approx() else ROYALE_PHYSICS.GROUND_ACCELERATION)
+		/ ROYALE_PHYSICS.SCALE * _client_input_interval()
+	)
 	local_prediction_aim = aim.normalized()
 	local_prediction_active = true
 	sequence += 1
@@ -3572,7 +3578,12 @@ func _process(delta: float) -> void:
 			actor.cooldown = maxf(0.0, actor.cooldown - delta)
 			if id == multiplayer.get_unique_id() and local_prediction_active and phase == "playing":
 				var previous_position := actor.position
-				actor.velocity = local_prediction_movement * PlayerOperator.WALK_SPEED
+				local_prediction_velocity = local_prediction_velocity.move_toward(
+					local_prediction_movement * PlayerOperator.WALK_SPEED,
+					(ROYALE_PHYSICS.GROUND_DECELERATION if local_prediction_movement.is_zero_approx() else ROYALE_PHYSICS.GROUND_ACCELERATION)
+					/ ROYALE_PHYSICS.SCALE * delta
+				)
+				actor.velocity = local_prediction_velocity
 				actor.position += actor.velocity * delta
 				actor.facing = local_prediction_aim
 				actor.velocity = (actor.position - previous_position) / delta if delta > 0.0 else Vector2.ZERO
@@ -3649,9 +3660,10 @@ func _process(delta: float) -> void:
 			var render_target := modern_view.get_viewport() as SubViewport
 			var now := Time.get_ticks_msec()
 			var update_mode := SubViewport.UPDATE_DISABLED
+			var render_interval := 50 if web_render_scale_reduced else 33
 			render_frame = render_world and now >= next_match_render_msec
 			if render_frame:
-				next_match_render_msec = now + 33
+				next_match_render_msec = now + render_interval
 				update_mode = SubViewport.UPDATE_ONCE
 			if render_target.render_target_update_mode != update_mode:
 				render_target.render_target_update_mode = update_mode

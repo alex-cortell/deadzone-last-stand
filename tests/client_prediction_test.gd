@@ -30,11 +30,16 @@ func run_test() -> void:
 		"reloading": false, "inventory": {}
 	}
 	game.local_prediction_movement = Vector2.RIGHT
+	game.local_prediction_velocity = Vector2.ZERO
 	game.local_prediction_aim = Vector2.RIGHT
 	game.local_prediction_active = true
 	game._process(0.1)
 	if actor.position.x <= 0.0:
 		push_error("Local movement did not respond before the next authoritative snapshot.")
+		quit(1)
+		return
+	if actor.position.x >= PlayerOperator.WALK_SPEED * 0.1:
+		push_error("Local prediction skipped server acceleration.")
 		quit(1)
 		return
 	game.receive_snapshot({
