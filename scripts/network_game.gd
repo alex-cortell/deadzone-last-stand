@@ -3573,7 +3573,8 @@ func _process(delta: float) -> void:
 		if tracers[index].time <= 0.0:
 			tracers.remove_at(index)
 			tracer_revision += 1
-	queue_redraw()
+	if modern_view == null:
+		queue_redraw()
 	if royale_hud != null:
 		var own: Dictionary = snapshots.get(followed, {}) if connected or pages_solo else {}
 		var help_text := ""

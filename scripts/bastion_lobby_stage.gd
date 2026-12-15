@@ -75,8 +75,10 @@ var operator_weapon_material: StandardMaterial3D
 var camera_tween: Tween
 var camera_look_current := Vector3.ZERO
 var lightweight_preview := false
+var render_on_demand := false
 var preview_rotation := 0.0
 var preview_zoom := 0.0
+var next_render_at := 0.0
 var equipped_cosmetics: Dictionary = COSMETIC_CATALOG_SCRIPT.DEFAULT_EQUIPPED.duplicate(true)
 
 
@@ -890,7 +892,7 @@ func set_cinematic_motion(enabled: bool) -> void:
 
 
 func _request_render() -> void:
-	if not lightweight_preview:
+	if not lightweight_preview and not render_on_demand:
 		return
 	var viewport := get_viewport()
 	if viewport is SubViewport:
@@ -925,6 +927,9 @@ func _process(delta: float) -> void:
 			operator_weapon.rotation.z = -inspection * 0.18 + sin(elapsed * 0.8) * 0.018
 	for index in emergency_lights.size():
 		emergency_lights[index].light_energy = 0.32 + (0.25 + 0.55 * (0.5 + 0.5 * sin(elapsed * 2.8 + index * 2.1)))
+	if render_on_demand and elapsed >= next_render_at:
+		next_render_at = elapsed + 1.0 / 30.0
+		_request_render()
 
 
 func _box(

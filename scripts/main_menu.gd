@@ -68,6 +68,7 @@ func _build_3d_stage() -> void:
 	var local_web := PERFORMANCE_SETTINGS.browser_lan()
 	var quality := PERFORMANCE_SETTINGS.quality(PERFORMANCE_SETTINGS.read(), local_web)
 	var lightweight := quality == "extreme" or (OS.has_feature("web") and quality == "low")
+	var render_on_demand := local_web and quality == "medium"
 	var viewport_container := SubViewportContainer.new()
 	viewport_container.name = "BASTION_3D_VIEW"
 	viewport_container.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -79,12 +80,17 @@ func _build_3d_stage() -> void:
 	var viewport := SubViewport.new()
 	viewport.name = "BASTION_RENDER_TARGET"
 	viewport.size = Vector2i(1280, 720)
-	viewport.render_target_update_mode = SubViewport.UPDATE_ONCE if lightweight else SubViewport.UPDATE_ALWAYS
+	viewport.render_target_update_mode = (
+		SubViewport.UPDATE_ONCE if lightweight
+		else SubViewport.UPDATE_WHEN_VISIBLE if render_on_demand
+		else SubViewport.UPDATE_ALWAYS
+	)
 	viewport.handle_input_locally = false
 	viewport_container.add_child(viewport)
 	stage = STAGE_SCRIPT.new()
 	stage.name = "THE_BASTION"
 	stage.lightweight_preview = lightweight
+	stage.render_on_demand = render_on_demand
 	viewport.add_child(stage)
 	stage.set_cinematic_motion(motion_enabled)
 	stage.set_loadout(selected_style, selected_weapon, helmet_enabled, mask_enabled, backpack_enabled)
