@@ -23,8 +23,9 @@ static func save(config: ConfigFile) -> void:
 
 
 static func quality(config: ConfigFile) -> String:
-	var level := str(config.get_value("graphics", "quality", "medium"))
-	return level if level in QUALITY_LEVELS else "medium"
+	var default_level := "low" if OS.has_feature("web") else "medium"
+	var level := str(config.get_value("graphics", "quality", default_level))
+	return level if level in QUALITY_LEVELS else default_level
 
 
 static func apply_display(window: Window, config: ConfigFile, change_window: bool) -> void:

@@ -94,6 +94,7 @@ var royale_hud: RoyaleHUD
 var camera: Camera2D
 var snapshots: Dictionary = {}
 var latest_snapshot: Dictionary = {}
+var queued_web_snapshot: Dictionary = {}
 var result_data: Dictionary = {}
 var tracers: Array[Dictionary] = []
 var tracer_revision := 0
@@ -808,6 +809,7 @@ func _reset_client_connection_state() -> void:
 	phase = "lobby"
 	snapshots.clear()
 	latest_snapshot.clear()
+	queued_web_snapshot.clear()
 	pending_snapshot_parts.clear()
 	pending_snapshot_sequence = -1
 	completed_snapshot_sequence = -1
@@ -3136,7 +3138,11 @@ func receive_snapshot_chunk(frame: int, index: int, total: int, chunk: Dictionar
 		return
 	var snapshot := collect_snapshot_chunk(frame, index, total, chunk)
 	if not snapshot.is_empty():
-		receive_snapshot(snapshot)
+		if OS.has_feature("web"):
+			last_snapshot_received = Time.get_ticks_msec()
+			queued_web_snapshot = snapshot
+		else:
+			receive_snapshot(snapshot)
 
 
 func collect_snapshot_chunk(frame: int, index: int, total: int, chunk: Dictionary) -> Dictionary:
@@ -3246,6 +3252,7 @@ func receive_snapshot(snapshot: Dictionary) -> void:
 				_play_loot_sound(container_visuals[container_id].position, CONTAINER_TYPES[type_index], true)
 		elif not is_open:
 			container_open_progress[container_id] = 0.0
+	var previous_players := snapshots
 	snapshots = snapshot.players
 	if snapshots.has(multiplayer.get_unique_id()) and snapshot.has("inventory_state"):
 		snapshots[multiplayer.get_unique_id()]["inventory_state"] = snapshot.inventory_state
@@ -3279,10 +3286,11 @@ func receive_snapshot(snapshot: Dictionary) -> void:
 		actor.ground_height = float(data.get("ground_height", 0.0))
 		actor.aim_pitch = float(data.get("pitch", 0.0))
 		var packed_cosmetics: Variant = data.get("cosmetics", {})
-		if packed_cosmetics is PackedStringArray:
-			actor.set_cosmetics(_unpack_cosmetics(packed_cosmetics))
-		else:
-			actor.set_cosmetics(packed_cosmetics)
+		if packed_cosmetics != previous_players.get(id, {}).get("cosmetics"):
+			if packed_cosmetics is PackedStringArray:
+				actor.set_cosmetics(_unpack_cosmetics(packed_cosmetics))
+			else:
+				actor.set_cosmetics(packed_cosmetics)
 		var health := float(data.health)
 		if actor.health > health or actor.armor > int(data.get("armor", 0)):
 			actor.hit_flash = 0.16
@@ -3514,6 +3522,10 @@ func _process(delta: float) -> void:
 		return
 	if not server_mode:
 		_poll_connection()
+		if not queued_web_snapshot.is_empty():
+			var newest := queued_web_snapshot
+			queued_web_snapshot = {}
+			receive_snapshot(newest)
 	for container_id in container_open_progress.keys():
 		if bool(container_visuals.get(container_id, {}).get("opened", false)):
 			container_open_progress[container_id] = minf(1.0, float(container_open_progress[container_id]) + delta * 2.4)
@@ -3591,7 +3603,14 @@ func _process(delta: float) -> void:
 		if Input.mouse_mode != mouse_mode and (not OS.has_feature("web") or not active):
 			Input.mouse_mode = mouse_mode
 	if modern_view != null:
-		modern_view.sync_from_game(self, delta)
+		var render_world := not OS.has_feature("web") or web_room_backdrop == null or not web_room_backdrop.visible
+		if OS.has_feature("web"):
+			var render_target := modern_view.get_viewport() as SubViewport
+			var update_mode := SubViewport.UPDATE_ALWAYS if render_world else SubViewport.UPDATE_DISABLED
+			if render_target.render_target_update_mode != update_mode:
+				render_target.render_target_update_mode = update_mode
+		if render_world:
+			modern_view.sync_from_game(self, delta)
 
 
 func _draw() -> void:

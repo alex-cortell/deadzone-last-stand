@@ -119,6 +119,9 @@ func configure(game_node: Node, is_local_demo: bool = false) -> void:
 	_sync_static_door()
 
 
+var next_cutaway_update := 0.0
+
+
 func set_graphics_quality(level: String) -> void:
 	quality = level if level in QUALITY_LEVELS else "medium"
 	var extreme := quality == "extreme"
@@ -127,11 +130,14 @@ func set_graphics_quality(level: String) -> void:
 	var config := PERFORMANCE_SETTINGS.read() if custom else null
 	var viewport := get_viewport()
 	if viewport is SubViewport:
-		var aa := int(config.get_value("custom", "msaa", 1)) if custom else preset
+		var reduced_web := OS.has_feature("web") and not custom and preset <= 1
+		var aa := int(config.get_value("custom", "msaa", 1)) if custom else (0 if reduced_web else preset)
 		viewport.msaa_3d = PERFORMANCE_SETTINGS.MSAA[clampi(aa, 0, 3)]
 		var container := viewport.get_parent() as SubViewportContainer
 		if container != null:
 			var divisor := int(config.get_value("custom", "scale", 1)) if custom else (3 if extreme else (2 if preset == 0 else 1))
+			if reduced_web:
+				divisor = maxi(divisor, 2)
 			container.stretch_shrink = clampi(divisor, 1, 3)
 	if key_light != null:
 		key_light.shadow_enabled = bool(config.get_value("custom", "shadows", true)) if custom else preset >= 1
@@ -1212,12 +1218,15 @@ func _update_operator(operator: Node3D, actor: NetworkOperator, delta: float) ->
 	var body_center := Vector3(0, 0.84, 0)
 	field.position = body_center - field.basis * body_center
 	var wind := operator.get_node_or_null("DeploymentWind") as MeshInstance3D
-	if actor.alive and (freefall or deployed) and wind == null:
+	var show_wind := actor.alive and (freefall or deployed)
+	if show_wind and OS.has_feature("web") and quality in ["low", "extreme"]:
+		show_wind = game.connected and game.actors.get(game.multiplayer.get_unique_id()) == actor
+	if show_wind and wind == null:
 		wind = preload("res://scripts/deployment_wind.gd").new()
 		wind.name = "DeploymentWind"
 		operator.add_child(wind)
 	if wind != null:
-		wind.visible = actor.alive and (freefall or deployed)
+		wind.visible = show_wind
 		if wind.visible:
 			var glide := smoothstep(0.0, 0.85, flight_age) if deployed else 0.0
 			wind.update_flow(delta, lerpf(0.65, 0.14, glide) * (stabilize if freefall else 1.0), glide)
@@ -1764,6 +1773,10 @@ func _clip_segment(start: Vector3, end: Vector3, padding: float) -> Vector3:
 
 
 func _update_wall_cutaways(target: Vector3) -> void:
+	if OS.has_feature("web"):
+		if elapsed < next_cutaway_update:
+			return
+		next_cutaway_update = elapsed + 1.0 / 30.0
 	var eye := camera.global_position
 	if eye == last_cutaway_eye and target == last_cutaway_target:
 		return

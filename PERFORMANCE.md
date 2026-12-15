@@ -140,3 +140,7 @@ El punto de comparación anterior es `build/local.yawwdc/`. Se mantuvieron textu
 | Proyecto local con historial de builds | 20,47 GiB | 22,06 GiB | Creció al conservar la nueva exportación y las anteriores |
 
 En la build dedicada de macOS el PCK pesa unos 1,9 MiB frente a 116 MiB en el cliente universal. Dentro del árbol de trabajo, `build/` pasa de 20,16 a 21,74 GiB, la caché regenerable está en unos 121 MiB y los originales siguen en 80 MiB asignados. Los directorios predominantes y el desglose de modelos, animaciones embebidas, texturas y audio se mantienen en el inventario de la iteración anterior. Se retiraron dos exportaciones intermedias de esta fase del árbol del proyecto a almacenamiento temporal. No se borraron builds históricas ni recursos originales. Los ZIP no representan compresión ni deltas de Steam.
+
+### Cliente en navegador
+
+En navegadores, el perfil inicial es **Bajo**. **Bajo** y **Medio** dibujan la escena 3D a la mitad de ancho y alto, con MSAA desactivado. La interfaz mantiene su resolución y **Alto**, **Ultra** y **Personalizado** conservan sus ajustes. El render 3D se pausa mientras la imagen del lobby lo cubre y vuelve al comenzar el despliegue. Si llegan varias instantáneas de red completas en un cuadro, el cliente aplica la más reciente. Los datos autoritativos, el ritmo del servidor y los eventos de juego conservan su funcionamiento.
