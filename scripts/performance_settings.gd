@@ -29,7 +29,7 @@ static func browser_lan() -> bool:
 static func quality(config: ConfigFile, local_room := false) -> String:
 	var default_level := "low" if OS.has_feature("web") else "medium"
 	if local_room:
-		default_level = "extreme"
+		default_level = "medium"
 	var key := "lan_quality" if local_room else "quality"
 	var level := str(config.get_value("graphics", key, default_level))
 	return level if level in QUALITY_LEVELS else default_level

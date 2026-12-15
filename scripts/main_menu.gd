@@ -73,7 +73,7 @@ func _build_3d_stage() -> void:
 	viewport_container.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	viewport_container.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	viewport_container.stretch = true
-	viewport_container.stretch_shrink = 3 if quality == "extreme" else (2 if lightweight else 1)
+	viewport_container.stretch_shrink = 2 if lightweight else 1
 	add_child(viewport_container)
 	move_child(viewport_container, 0)
 	var viewport := SubViewport.new()
