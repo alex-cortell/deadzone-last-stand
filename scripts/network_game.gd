@@ -17,6 +17,7 @@ const COSMETIC_SLOT_ORDER := [
 	"parachute", "contrail", "gesture", "celebration", "banner", "emblem", "title"
 ]
 const INPUT_INTERVAL := 0.05
+const WEB_INPUT_INTERVAL := 1.0 / 30.0
 const INPUT_TIMEOUT_MS := 500
 const ROUND_DURATION := 180.0
 const COUNTDOWN_DURATION := 3.0
@@ -200,6 +201,9 @@ var connection_generation := 0
 var last_snapshot_received := 0
 var local_profile_scope := ""
 var next_match_render_msec := 0
+var local_prediction_movement := Vector2.ZERO
+var local_prediction_aim := Vector2.RIGHT
+var local_prediction_active := false
 
 
 var lan_match: Dictionary = {}
@@ -1652,9 +1656,13 @@ func _physics_process(delta: float) -> void:
 			test_tick_max_usec = maxi(test_tick_max_usec, tick_usec)
 	elif connected:
 		send_timer += delta
-		if send_timer >= INPUT_INTERVAL:
+		if send_timer >= _client_input_interval():
 			send_timer = 0.0
 			send_controls()
+
+
+func _client_input_interval() -> float:
+	return WEB_INPUT_INTERVAL if multiplayer.multiplayer_peer is WebSocketMultiplayerPeer else INPUT_INTERVAL
 
 
 func send_controls() -> void:
@@ -1679,6 +1687,9 @@ func send_controls() -> void:
 		pitch = atan2(direction.y, aim.length())
 	if aim.length_squared() < 0.0001:
 		aim = Vector2.RIGHT
+	local_prediction_movement = movement
+	local_prediction_aim = aim.normalized()
+	local_prediction_active = true
 	sequence += 1
 	var slot := 0
 	for index in NetworkOperator.QUICK_SLOT_COUNT:
@@ -3287,7 +3298,11 @@ func receive_snapshot(snapshot: Dictionary) -> void:
 			actor.setup_body(2)
 			actors[id] = actor
 		var actor: NetworkOperator = actors[id]
-		actor.facing = data.facing
+		if id == multiplayer.get_unique_id() and local_prediction_active:
+			actor.facing = local_prediction_aim
+			actor.position = actor.position.lerp(data.position, 0.35)
+		else:
+			actor.facing = data.facing
 		actor.ground_height = float(data.get("ground_height", 0.0))
 		actor.aim_pitch = float(data.get("pitch", 0.0))
 		var packed_cosmetics: Variant = data.get("cosmetics", {})
@@ -3551,9 +3566,16 @@ func _process(delta: float) -> void:
 			var actor: NetworkOperator = actors[id]
 			actor.reload_remaining = maxf(0.0, actor.reload_remaining - delta)
 			actor.cooldown = maxf(0.0, actor.cooldown - delta)
-			var previous_position := actor.position
-			actor.position = actor.position.lerp(snapshots[id].position, 1.0 - exp(-24.0 * delta))
-			actor.velocity = (actor.position - previous_position) / delta if delta > 0.0 else Vector2.ZERO
+			if id == multiplayer.get_unique_id() and local_prediction_active and phase == "playing":
+				var previous_position := actor.position
+				actor.velocity = local_prediction_movement * PlayerOperator.WALK_SPEED
+				actor.position += actor.velocity * delta
+				actor.facing = local_prediction_aim
+				actor.velocity = (actor.position - previous_position) / delta if delta > 0.0 else Vector2.ZERO
+			else:
+				var previous_position := actor.position
+				actor.position = actor.position.lerp(snapshots[id].position, 1.0 - exp(-24.0 * delta))
+				actor.velocity = (actor.position - previous_position) / delta if delta > 0.0 else Vector2.ZERO
 			if modern_view == null:
 				actor.update_visual(delta)
 	var followed := 1 if reference_mode else (multiplayer.get_unique_id() if connected else 0)
