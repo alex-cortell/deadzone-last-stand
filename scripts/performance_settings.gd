@@ -22,9 +22,16 @@ static func save(config: ConfigFile) -> void:
 		push_warning("No se pudo guardar la configuración gráfica: %s" % error_string(result))
 
 
-static func quality(config: ConfigFile) -> String:
+static func browser_lan() -> bool:
+	return OS.has_feature("web") and bool(JavaScriptBridge.eval("window.deadzoneLocalRoom === true"))
+
+
+static func quality(config: ConfigFile, local_room := false) -> String:
 	var default_level := "low" if OS.has_feature("web") else "medium"
-	var level := str(config.get_value("graphics", "quality", default_level))
+	if local_room:
+		default_level = "extreme"
+	var key := "lan_quality" if local_room else "quality"
+	var level := str(config.get_value("graphics", key, default_level))
 	return level if level in QUALITY_LEVELS else default_level
 
 

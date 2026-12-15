@@ -1,6 +1,7 @@
 extends Control
 
 const BATTLE_ROYALE := "res://scenes/network_game.tscn"
+const PERFORMANCE_SETTINGS := preload("res://scripts/performance_settings.gd")
 var launching_match := false
 
 const FONT_REGULAR := preload("res://assets/fonts/BarlowCondensed-Regular.ttf")
@@ -9,6 +10,7 @@ const STAGE_SCRIPT := preload("res://scripts/bastion_lobby_stage.gd")
 const HUD_FRAME_SCRIPT := preload("res://scripts/bastion_hud_frame.gd")
 const PLAYER_IDENTITY_SCRIPT := preload("res://scripts/player_identity.gd")
 const COSMETIC_CATALOG_SCRIPT := preload("res://scripts/cosmetic_catalog.gd")
+const BROWSER_AUDIO := preload("res://scripts/browser_audio.gd")
 
 const PRIMARY_SECTIONS := [
 	"JUGAR", "TAQUILLA", "TIENDA", "ARSENAL", "OPERACIONES", "MISIONES", "CLASIFICACIÓN", "PERFIL"
@@ -51,31 +53,38 @@ func _ready() -> void:
 	_create_audio_buses()
 	if DisplayServer.get_name() != "headless":
 		var audio := preload("res://scripts/match_audio.gd")
-		var music := audio.make_player(self, "Music", -10.0)
-		music.stream = audio.loop_stream(preload("res://assets/audio/bastion_theme.wav"))
-		music.play()
+		if BROWSER_AUDIO.is_available():
+			BROWSER_AUDIO.play("bastion_theme.wav", -10.0, true)
+		else:
+			var music := audio.make_player(self, "Music", -10.0)
+			music.stream = audio.loop_stream(preload("res://assets/audio/bastion_theme.wav"))
+			music.play()
 	_build_3d_stage()
 	_build_overlay()
 	_select_section("JUGAR", false)
 
 
 func _build_3d_stage() -> void:
+	var local_web := PERFORMANCE_SETTINGS.browser_lan()
+	var quality := PERFORMANCE_SETTINGS.quality(PERFORMANCE_SETTINGS.read(), local_web)
+	var lightweight := quality == "extreme" or (OS.has_feature("web") and quality == "low")
 	var viewport_container := SubViewportContainer.new()
 	viewport_container.name = "BASTION_3D_VIEW"
 	viewport_container.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	viewport_container.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	viewport_container.stretch = true
-	viewport_container.stretch_shrink = 1
+	viewport_container.stretch_shrink = 3 if quality == "extreme" else (2 if lightweight else 1)
 	add_child(viewport_container)
 	move_child(viewport_container, 0)
 	var viewport := SubViewport.new()
 	viewport.name = "BASTION_RENDER_TARGET"
 	viewport.size = Vector2i(1280, 720)
-	viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	viewport.render_target_update_mode = SubViewport.UPDATE_ONCE if lightweight else SubViewport.UPDATE_ALWAYS
 	viewport.handle_input_locally = false
 	viewport_container.add_child(viewport)
 	stage = STAGE_SCRIPT.new()
 	stage.name = "THE_BASTION"
+	stage.lightweight_preview = lightweight
 	viewport.add_child(stage)
 	stage.set_cinematic_motion(motion_enabled)
 	stage.set_loadout(selected_style, selected_weapon, helmet_enabled, mask_enabled, backpack_enabled)
@@ -692,6 +701,7 @@ func _play_battle_royale() -> void:
 
 
 func open_scene(path: String) -> void:
+	BROWSER_AUDIO.stop("bastion_theme.wav")
 	var error := get_tree().change_scene_to_file(path)
 	if error != OK:
 		push_error("No se pudo abrir %s: %s" % [path, error_string(error)])

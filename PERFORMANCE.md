@@ -144,3 +144,5 @@ En la build dedicada de macOS el PCK pesa unos 1,9 MiB frente a 116 MiB en el cl
 ### Cliente en navegador
 
 En navegadores, el perfil inicial es **Bajo**. **Bajo** y **Medio** dibujan la escena 3D a la mitad de ancho y alto, con MSAA desactivado. La interfaz mantiene su resolución y **Alto**, **Ultra** y **Personalizado** conservan sus ajustes. El render 3D se pausa mientras la imagen del lobby lo cubre y vuelve al comenzar el despliegue. Si llegan varias instantáneas de red completas en un cuadro, el cliente aplica la más reciente. Los datos autoritativos, el ritmo del servidor y los eventos de juego conservan su funcionamiento.
+
+En la sala web LAN, el perfil inicial es **Rendimiento extremo** para priorizar una cadencia estable. El lobby reduce la resolución 3D, desactiva sombras, niebla, resplandor, partículas y luces de loot, y mantiene el render 3D bajo demanda mientras no cambie la vista. La partida conserva las optimizaciones de resolución y efectos de los perfiles existentes. El audio usa HTML5 porque el contexto HTTP local no permite AudioWorklet; empieza con el primer gesto del usuario y conserva los controles de volumen del juego.

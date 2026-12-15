@@ -74,6 +74,7 @@ var operator_boot_material: StandardMaterial3D
 var operator_weapon_material: StandardMaterial3D
 var camera_tween: Tween
 var camera_look_current := Vector3.ZERO
+var lightweight_preview := false
 var preview_rotation := 0.0
 var preview_zoom := 0.0
 var equipped_cosmetics: Dictionary = COSMETIC_CATALOG_SCRIPT.DEFAULT_EQUIPPED.duplicate(true)
@@ -155,7 +156,11 @@ func _build_world() -> void:
 	environment.glow_intensity = 0.24
 	environment.glow_bloom = 0.12
 	environment.glow_blend_mode = Environment.GLOW_BLEND_MODE_SOFTLIGHT
-	environment.fog_enabled = true
+	if lightweight_preview:
+		environment.glow_enabled = false
+		environment.fog_enabled = false
+	else:
+		environment.fog_enabled = true
 	environment.fog_light_color = Color("89928a")
 	environment.fog_density = 0.0014
 	environment.fog_sky_affect = 0.0
@@ -167,7 +172,7 @@ func _build_world() -> void:
 	key.rotation_degrees = Vector3(-47.0, -26.0, 0.0)
 	key.light_color = Color("c6d0bf")
 	key.light_energy = 1.45
-	key.shadow_enabled = true
+	key.shadow_enabled = not lightweight_preview
 	key.directional_shadow_max_distance = 36.0
 	key.directional_shadow_fade_start = 0.76
 	key.shadow_bias = 0.06
@@ -181,7 +186,7 @@ func _build_world() -> void:
 	hero_spot.spot_range = 15.0
 	hero_spot.spot_angle = 52.0
 	hero_spot.spot_attenuation = 1.25
-	hero_spot.shadow_enabled = true
+	hero_spot.shadow_enabled = not lightweight_preview
 	hero_spot.shadow_bias = 0.08
 	add_child(hero_spot)
 	hero_spot.look_at(Vector3(1.5, 1.1, 0.8), Vector3.UP)
@@ -408,6 +413,8 @@ func _build_cable_runs() -> void:
 
 
 func _build_smoke(position: Vector3) -> void:
+	if lightweight_preview:
+		return
 	var particles := GPUParticles3D.new()
 	particles.name = "SteamLeak"
 	particles.position = position + Vector3(0.0, 0.4, 0.0)
@@ -435,6 +442,8 @@ func _build_smoke(position: Vector3) -> void:
 
 
 func _build_floor_haze(position: Vector3) -> void:
+	if lightweight_preview:
+		return
 	var particles := GPUParticles3D.new()
 	particles.name = "FloorDust"
 	particles.position = position
@@ -715,6 +724,7 @@ func _create_arsenal_preview() -> void:
 
 func set_loadout(style: String, weapon_name: String, helmet: bool, mask: bool, backpack: bool) -> void:
 	_set_equipment(style, weapon_name, helmet, mask, backpack)
+	_request_render()
 
 
 func apply_cosmetic_loadout(equipped: Dictionary, preview_item: Dictionary = {}) -> void:
@@ -767,6 +777,7 @@ func apply_cosmetic_loadout(equipped: Dictionary, preview_item: Dictionary = {})
 		showing_parachute = next_parachute_state
 		_set_camera_for_section(active_section, false)
 	_apply_weapon_cosmetic()
+	_request_render()
 
 
 func preview_cosmetic(item: Dictionary) -> void:
@@ -810,11 +821,13 @@ func rotate_operator(rotation: float) -> void:
 	preview_rotation = rotation
 	if not is_processing() and operator_root != null:
 		operator_root.rotation.y = rotation
+	_request_render()
 
 
 func adjust_preview_zoom(amount: float) -> void:
 	preview_zoom = amount
 	_set_camera_for_section(active_section, false)
+	_request_render()
 
 
 func set_section(section: String) -> void:
@@ -830,6 +843,7 @@ func set_section(section: String) -> void:
 		inspection_phase = 1.0
 	else:
 		inspection_phase = 0.0
+	_request_render()
 
 
 func _set_camera_for_section(section: String, animate: bool) -> void:
@@ -869,9 +883,18 @@ func _on_field_clip_finished(clip: StringName) -> void:
 
 
 func set_cinematic_motion(enabled: bool) -> void:
-	set_process(enabled)
+	set_process(enabled and not lightweight_preview)
 	if field_animator != null:
-		field_animator.speed_scale = 1.0 if enabled else 0.0
+		field_animator.speed_scale = 1.0 if enabled and not lightweight_preview else 0.0
+	_request_render()
+
+
+func _request_render() -> void:
+	if not lightweight_preview:
+		return
+	var viewport := get_viewport()
+	if viewport is SubViewport:
+		viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
 
 
 func _process(delta: float) -> void:

@@ -8,6 +8,7 @@ const MAP_SCALE := ROYALE_PHYSICS.SCALE
 const WORLD_EXTENTS := Vector2(30.0, 22.5)
 const ACTOR_HEIGHT := 1.78
 const PERFORMANCE_SETTINGS := preload("res://scripts/performance_settings.gd")
+const BROWSER_AUDIO := preload("res://scripts/browser_audio.gd")
 const QUALITY_NAMES := PERFORMANCE_SETTINGS.QUALITY_NAMES
 const QUALITY_LEVELS := PERFORMANCE_SETTINGS.QUALITY_LEVELS
 const FACTORY_FACADE_SCENE: PackedScene = preload("res://assets/polyhaven/modular_factory_facade/modular_factory_facade_1k.gltf")
@@ -150,8 +151,12 @@ func set_graphics_quality(level: String) -> void:
 		factory_smoke.amount = [20, 42, 72, 96][preset]
 	for light_index in factory_lights.size():
 		factory_lights[light_index].visible = not extreme and preset >= light_index
+	var foliage_density := 0.15 if extreme else [0.35, 0.65, 0.85, 1.0][preset] as float
 	for patch in foliage:
-		patch.multimesh.visible_instance_count = ceili(patch.multimesh.instance_count * [0.35, 0.65, 0.85, 1.0][preset])
+		patch.multimesh.visible_instance_count = ceili(patch.multimesh.instance_count * foliage_density)
+	for node: Node3D in loot_nodes.values():
+		var lamp: OmniLight3D = node.get_meta("loot_light")
+		lamp.visible = not extreme
 
 
 func map_point(position: Vector2, height: float = 0.0) -> Vector3:
@@ -1054,19 +1059,22 @@ func play_impact_effect(origin: Vector2, height: float, endpoint: Vector2, end_h
 	var muzzle := map_point(origin, height)
 	var point := map_point(endpoint, end_height)
 	if IMPACT_AUDIO.has(impact):
-		if impact_audio.is_empty():
-			for index in 5:
-				impact_audio.append(_make_spatial_voice(-18.0, 25.0))
-		var voice := impact_audio[next_impact_audio]
-		next_impact_audio = (next_impact_audio + 1) % impact_audio.size()
-		voice.position = point
-		voice.stream = IMPACT_AUDIO[impact]
-		voice.pitch_scale = randf_range(0.89, 1.12)
-		voice.play()
+		if BROWSER_AUDIO.is_available():
+			BROWSER_AUDIO.play(IMPACT_AUDIO[impact].resource_path.get_file(), -18.0, false, randf_range(0.89, 1.12))
+		else:
+			if impact_audio.is_empty():
+				for index in 5:
+					impact_audio.append(_make_spatial_voice(-18.0, 25.0))
+			var voice := impact_audio[next_impact_audio]
+			next_impact_audio = (next_impact_audio + 1) % impact_audio.size()
+			voice.position = point
+			voice.stream = IMPACT_AUDIO[impact]
+			voice.pitch_scale = randf_range(0.89, 1.12)
+			voice.play()
 	muzzle += muzzle.direction_to(point) * minf(0.68, muzzle.distance_to(point) * 0.65)
 	shot_effects[next_shot_effect].show_event(muzzle, point, normal, impact, weapon == "rifle")
 	next_shot_effect = (next_shot_effect + 1) % shot_effects.size()
-	if impact == "concrete":
+	if impact == "concrete" and quality != "extreme":
 		_local_impact_physics().scatter(point, normal)
 
 
@@ -1087,13 +1095,17 @@ func apply_shot_pose(source_id: int) -> void:
 func play_shot_audio(origin: Vector2, height: float, weapon: String = "rifle") -> void:
 	if DisplayServer.get_name() == "headless":
 		return
+	var stream := RIFLE_AUDIO if weapon == "rifle" else PISTOL_AUDIO
+	if BROWSER_AUDIO.is_available():
+		BROWSER_AUDIO.play(stream.resource_path.get_file(), -10.0, false, randf_range(0.96, 1.04))
+		return
 	if shot_audio.is_empty():
 		for index in 8:
 			shot_audio.append(_make_spatial_voice(-10.0, 42.0))
 	var player := shot_audio[next_shot_audio]
 	next_shot_audio = (next_shot_audio + 1) % shot_audio.size()
 	player.position = map_point(origin, height)
-	player.stream = RIFLE_AUDIO if weapon == "rifle" else PISTOL_AUDIO
+	player.stream = stream
 	player.pitch_scale = randf_range(0.96, 1.04)
 	player.play()
 
@@ -1234,14 +1246,17 @@ func _update_operator(operator: Node3D, actor: NetworkOperator, delta: float) ->
 	if DisplayServer.get_name() != "headless":
 		var reload_cue := operator.get_node_or_null("ReloadCue") as AudioStreamPlayer3D
 		if reload_started and actor.weapon == "rifle":
-			if reload_cue == null:
-				reload_cue = AudioStreamPlayer3D.new()
-				reload_cue.name = "ReloadCue"
-				reload_cue.stream = preload("res://assets/audio/assaultriflereload1.wav")
-				reload_cue.max_distance = 15.0
-				reload_cue.volume_db = -15.0
-				operator.add_child(reload_cue)
-			reload_cue.play()
+			if BROWSER_AUDIO.is_available():
+				BROWSER_AUDIO.play("assaultriflereload1.wav", -15.0)
+			else:
+				if reload_cue == null:
+					reload_cue = AudioStreamPlayer3D.new()
+					reload_cue.name = "ReloadCue"
+					reload_cue.stream = preload("res://assets/audio/assaultriflereload1.wav")
+					reload_cue.max_distance = 15.0
+					reload_cue.volume_db = -15.0
+					operator.add_child(reload_cue)
+				reload_cue.play()
 		elif (actor.reload_remaining <= 0.0 or actor.weapon != "rifle" or not actor.alive) and reload_cue != null:
 			reload_cue.stop()
 	var shadow: MeshInstance3D = operator.get_meta("shadow")
@@ -1269,7 +1284,7 @@ func _sync_containers() -> void:
 		var opening: Node3D = crate.get_meta("opening")
 		opening.present(progress, crate.get_meta("color"), chest_cues)
 		for light: OmniLight3D in crate.get_meta("lights"):
-			var energy := 0.0 if data.opened else (0.32 + 0.16 * sin(elapsed * 3.1))
+			var energy := 0.0 if data.opened or quality == "extreme" else (0.32 + 0.16 * sin(elapsed * 3.1))
 			if not is_equal_approx(light.light_energy, energy):
 				light.light_energy = energy
 	for container_id in container_nodes.keys():
@@ -1500,7 +1515,9 @@ func _create_loot(item_id: int) -> Node3D:
 	light.light_energy = 0.2
 	light.omni_range = 1.2
 	light.shadow_enabled = false
+	light.visible = quality != "extreme"
 	root.add_child(light)
+	root.set_meta("loot_light", light)
 	return root
 
 

@@ -14,6 +14,7 @@ const FLIGHT_CUES := {
 const FOOTSTEP := preload("res://assets/audio/footstep.wav")
 const DAMAGE := preload("res://assets/audio/hit_feedback.wav")
 const RESULT := preload("res://assets/audio/result_sting.wav")
+const BROWSER_AUDIO := preload("res://scripts/browser_audio.gd")
 
 var score: AudioStreamPlayer
 var flight: AudioStreamPlayer
@@ -43,6 +44,8 @@ static func loop_stream(source: AudioStreamWAV) -> AudioStreamWAV:
 
 
 func _ready() -> void:
+	if BROWSER_AUDIO.is_available():
+		return
 	score = make_player(self, "Music", -15.0)
 	score.stream = loop_stream(MATCH_SCORE)
 	flight = make_player(self, "SFX", -17.0)
@@ -53,20 +56,33 @@ func _ready() -> void:
 func update_match(delta: float, phase: String, actor: NetworkOperator) -> void:
 	if phase != last_phase:
 		if phase in ["deployment", "playing"]:
-			if not score.playing:
+			if BROWSER_AUDIO.is_available():
+				BROWSER_AUDIO.play("district_pulse.wav", -15.0, true)
+			elif not score.playing:
 				score.play()
 		else:
-			score.stop()
+			if BROWSER_AUDIO.is_available():
+				BROWSER_AUDIO.stop("district_pulse.wav")
+			else:
+				score.stop()
 			if phase == "finished":
 				_play(RESULT, -11.0)
 		last_phase = phase
 	var active := actor != null and actor.alive and phase in ["deployment", "playing"]
 	var stage := actor.deployment_state if active else ""
 	if stage != last_stage:
-		flight.stop()
+		if BROWSER_AUDIO.is_available():
+			BROWSER_AUDIO.stop("dropship_engine.wav")
+			BROWSER_AUDIO.stop("freefall_wind.wav")
+			BROWSER_AUDIO.stop("canopy_wind.wav")
+		else:
+			flight.stop()
 		if FLIGHT_LOOPS.has(stage):
-			flight.stream = loop_stream(FLIGHT_LOOPS[stage])
-			flight.play()
+			if BROWSER_AUDIO.is_available():
+				BROWSER_AUDIO.play(FLIGHT_LOOPS[stage].resource_path.get_file(), -17.0, true)
+			else:
+				flight.stream = loop_stream(FLIGHT_LOOPS[stage])
+				flight.play()
 		if not last_stage.is_empty() and FLIGHT_CUES.has(stage):
 			_play(FLIGHT_CUES[stage], -6.0)
 		last_stage = stage
@@ -89,6 +105,9 @@ func update_match(delta: float, phase: String, actor: NetworkOperator) -> void:
 
 
 func _play(stream: AudioStream, volume: float, pitch := 1.0) -> void:
+	if BROWSER_AUDIO.is_available():
+		BROWSER_AUDIO.play(stream.resource_path.get_file(), volume, false, pitch)
+		return
 	var voice := voices[next_voice]
 	next_voice = (next_voice + 1) % voices.size()
 	voice.stream = stream

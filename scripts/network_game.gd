@@ -533,7 +533,11 @@ func _load_graphics_quality() -> String:
 			var command_quality := arg.trim_prefix("--graphics-quality=").to_lower()
 			if command_quality in PERFORMANCE_SETTINGS.QUALITY_LEVELS:
 				return command_quality
-	return PERFORMANCE_SETTINGS.quality(PERFORMANCE_SETTINGS.read())
+	return PERFORMANCE_SETTINGS.quality(PERFORMANCE_SETTINGS.read(), _uses_lan_graphics())
+
+
+func _uses_lan_graphics() -> bool:
+	return not lan_match.is_empty() or PERFORMANCE_SETTINGS.browser_lan()
 
 
 func _on_graphics_quality_selected(index: int) -> void:
@@ -542,7 +546,7 @@ func _on_graphics_quality_selected(index: int) -> void:
 	graphics_quality = PERFORMANCE_SETTINGS.QUALITY_LEVELS[index]
 	modern_view.set_graphics_quality(graphics_quality)
 	var config := PERFORMANCE_SETTINGS.read()
-	config.set_value("graphics", "quality", graphics_quality)
+	config.set_value("graphics", "lan_quality" if _uses_lan_graphics() else "quality", graphics_quality)
 	PERFORMANCE_SETTINGS.save(config)
 
 
@@ -3829,6 +3833,15 @@ func _play_loot_sound(position: Vector2, container_type: String, opening: bool) 
 	var rate := 22050
 	var duration := 0.28 if opening else 0.12
 	var frequency := float(frequencies.get(container_type, 280.0))
+	if OS.has_feature("web"):
+		var tones: Array[float] = [frequency]
+		if opening:
+			tones.append(frequency * 1.5)
+		preload("res://scripts/browser_audio.gd").tone(
+			"loot_" + container_type + ("_open" if opening else "_close"),
+			tones, duration, -16.0, 0.025, 0.09
+		)
+		return
 	var data := PackedByteArray()
 	var frames := int(rate * duration)
 	data.resize(frames * 2)

@@ -239,6 +239,14 @@ func _play_sting(won: bool) -> void:
 	const SAMPLE_RATE := 22050
 	var frequencies := PackedFloat32Array([220.0, 277.0, 330.0, 440.0, 554.0] if won else [392.0, 311.0, 247.0, 185.0])
 	var note_length := 0.42
+	if OS.has_feature("web"):
+		var browser_frequencies: Array[float] = []
+		for frequency in frequencies:
+			browser_frequencies.append(frequency)
+		preload("res://scripts/browser_audio.gd").tone(
+			"result_" + ("won" if won else "lost"), browser_frequencies, note_length, -8.0
+		)
+		return
 	var sample_count := int(ceil(float(frequencies.size()) * note_length * SAMPLE_RATE))
 	var samples := PackedByteArray()
 	samples.resize(sample_count * 2)

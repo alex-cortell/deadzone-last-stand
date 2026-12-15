@@ -6,6 +6,7 @@ const path = require('node:path');
 const { pipeline } = require('node:stream');
 
 const root = path.resolve(process.argv[2] || 'build/web-client');
+const audioRoot = path.resolve(root, '..', '..', '..', 'assets', 'audio');
 function isPrivateIPv4(address) {
   if (net.isIP(address) !== 4) return false;
   const [first, second] = address.split('.').map(Number);
@@ -44,6 +45,7 @@ const assets = new Map([
 ]);
 // The single-threaded LAN build runs without browser-only secure APIs.
 const lanAdapter = Buffer.from(`
+window.deadzoneLocalRoom = true;
 if (!window.isSecureContext) {
   window.AudioContext = undefined;
   window.webkitAudioContext = undefined;
@@ -51,6 +53,117 @@ if (!window.isSecureContext) {
   Engine.getMissingFeatures = options => missingFeatures(options)
     .filter(feature => options.threads || !feature.startsWith('Secure Context'));
 }
+window.deadzoneBrowserAudio = (() => {
+  const voices = new Map();
+  const pending = [];
+  let unlocked = false;
+
+  function audioFor(name, loop) {
+    const key = String(name);
+    let pool = voices.get(key);
+    if (!pool) {
+      pool = [];
+      voices.set(key, pool);
+    }
+    let audio = pool.find(item => item.paused);
+    if (!audio) {
+      audio = new Audio('/audio/' + encodeURIComponent(key));
+      audio.preload = 'auto';
+      pool.push(audio);
+    }
+    audio.loop = Boolean(loop);
+    return audio;
+  }
+
+  function playNow(name, volume, loop, pitch) {
+    const audio = audioFor(name, loop);
+    audio.volume = Math.max(0, Math.min(1, volume));
+    audio.playbackRate = pitch;
+    audio.currentTime = 0;
+    audio.play().catch(() => {});
+  }
+
+  function play(name, volume, loop, pitch) {
+    if (unlocked) playNow(name, volume, loop, pitch);
+    else pending.push(['play', name, volume, loop, pitch]);
+  }
+
+  function stop(name) {
+    const pool = voices.get(String(name));
+    if (pool) {
+      for (const audio of pool) {
+        audio.pause();
+        audio.currentTime = 0;
+      }
+    }
+    for (let index = pending.length - 1; index >= 0; index--) {
+      if (pending[index][0] === 'play' && pending[index][1] === name) pending.splice(index, 1);
+    }
+  }
+
+  function tone(key, frequencies, noteLength, volume, attack, release) {
+    const sampleRate = 22050;
+    const count = Math.ceil(frequencies.length * noteLength * sampleRate);
+    const bytes = new ArrayBuffer(44 + count * 2);
+    const view = new DataView(bytes);
+    const text = (offset, value) => {
+      for (let index = 0; index < value.length; index++) view.setUint8(offset + index, value.charCodeAt(index));
+    };
+    text(0, 'RIFF');
+    view.setUint32(4, 36 + count * 2, true);
+    text(8, 'WAVE');
+    text(12, 'fmt ');
+    view.setUint32(16, 16, true);
+    view.setUint16(20, 1, true);
+    view.setUint16(22, 1, true);
+    view.setUint32(24, sampleRate, true);
+    view.setUint32(28, sampleRate * 2, true);
+    view.setUint16(32, 2, true);
+    view.setUint16(34, 16, true);
+    text(36, 'data');
+    view.setUint32(40, count * 2, true);
+    for (let index = 0; index < count; index++) {
+      const time = index / sampleRate;
+      const note = Math.min(Math.floor(time / noteLength), frequencies.length - 1);
+      const localTime = time % noteLength;
+      const envelope = Math.min(localTime / attack, 1) * Math.max((noteLength - localTime) / release, 0);
+      const frequency = frequencies[note];
+      const sample = Math.sin(Math.PI * 2 * frequency * time) * 0.72
+        + Math.sin(Math.PI * 2 * frequency * 2.01 * time) * 0.18;
+      view.setInt16(44 + index * 2, Math.max(-1, Math.min(1, sample * envelope * volume)) * 32767, true);
+    }
+    const audio = new Audio(URL.createObjectURL(new Blob([bytes], {type: 'audio/wav'})));
+    audio.volume = Math.max(0, Math.min(1, volume));
+    audio.addEventListener('ended', () => URL.revokeObjectURL(audio.src), {once: true});
+    if (unlocked) audio.play().catch(() => {});
+    else pending.push(['tone', key, audio]);
+  }
+
+  function unlock() {
+    if (unlocked) return;
+    unlocked = true;
+    for (const item of pending.splice(0)) {
+      if (item[0] === 'play') playNow(item[1], item[2], item[3], item[4]);
+      else item[2].play().catch(() => {});
+    }
+  }
+
+  window.addEventListener('pointerdown', unlock, {once: true});
+  window.addEventListener('keydown', unlock, {once: true});
+  return {
+    play,
+    stop,
+    tone,
+    status: () => ({
+      unlocked,
+      pending: pending.length,
+      voices: Array.from(voices.entries()).map(([name, pool]) => ({
+        name,
+        playing: pool.some(audio => !audio.paused),
+      })),
+    }),
+  };
+})();
 `);
 const lanPage = lanMode ? Buffer.from(fs.readFileSync(path.join(root, 'index.html'), 'utf8')
   .replace('<script src="index.js"></script>', '<script src="index.js"></script><script src="lan-adapter.js"></script>')) : null;
@@ -95,6 +208,29 @@ const server = http.createServer((request, response) => {
   const target = request.url.split('?')[0];
   if (request.method === 'GET' && (target === prefix + 'health' || (gatewayHost === '0.0.0.0' && target === '/healthz'))) {
     checkGameServer(response);
+    return;
+  }
+  if (lanMode && target.startsWith('/audio/')) {
+    const filename = path.basename(target.slice('/audio/'.length));
+    if (!filename.endsWith('.wav') || filename !== target.slice('/audio/'.length)) {
+      response.writeHead(404).end();
+      return;
+    }
+    const filenamePath = path.join(audioRoot, filename);
+    fs.stat(filenamePath, (error, info) => {
+      if (error || !info.isFile()) {
+        response.writeHead(404).end();
+        return;
+      }
+      response.writeHead(200, {
+        'Content-Type': 'audio/wav',
+        'Content-Length': info.size,
+        'Cache-Control': 'public, max-age=86400',
+        'X-Content-Type-Options': 'nosniff',
+      });
+      if (request.method === 'HEAD') response.end();
+      else pipeline(fs.createReadStream(filenamePath), response, () => {});
+    });
     return;
   }
   if (lanMode && ['GET', 'HEAD'].includes(request.method)
