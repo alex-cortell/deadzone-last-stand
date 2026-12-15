@@ -46,6 +46,26 @@ const assets = new Map([
 // The single-threaded LAN build runs without browser-only secure APIs.
 const lanAdapter = Buffer.from(`
 window.deadzoneLocalRoom = true;
+window.deadzoneFramePacing = (() => {
+  const intervals = [];
+  let previous = performance.now();
+  let poor = false;
+  function sample(now) {
+    intervals.push(now - previous);
+    previous = now;
+    if (intervals.length >= 60) {
+      const ordered = [...intervals].sort((a, b) => a - b);
+      const average = intervals.reduce((sum, value) => sum + value, 0) / intervals.length;
+      poor = average > 22 || ordered[Math.floor(ordered.length * .95)] > 34;
+      intervals.length = 0;
+    }
+    requestAnimationFrame(sample);
+  }
+  requestAnimationFrame(sample);
+  return {
+    isPoor: () => poor,
+  };
+})();
 if (!window.isSecureContext) {
   window.AudioContext = undefined;
   window.webkitAudioContext = undefined;

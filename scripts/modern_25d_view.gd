@@ -139,6 +139,8 @@ func set_graphics_quality(level: String) -> void:
 			var divisor := int(config.get_value("custom", "scale", 1)) if custom else (3 if extreme else (2 if preset == 0 else 1))
 			if reduced_web:
 				divisor = maxi(divisor, 2)
+			if OS.has_feature("web") and not custom and quality == "medium" and game.web_render_scale_reduced:
+				divisor = 2
 			container.stretch_shrink = clampi(divisor, 1, 3)
 	if key_light != null:
 		key_light.shadow_enabled = bool(config.get_value("custom", "shadows", true)) if custom else preset >= 1

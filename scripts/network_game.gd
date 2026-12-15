@@ -17,7 +17,7 @@ const COSMETIC_SLOT_ORDER := [
 	"parachute", "contrail", "gesture", "celebration", "banner", "emblem", "title"
 ]
 const INPUT_INTERVAL := 0.05
-const WEB_INPUT_INTERVAL := 1.0 / 30.0
+const WEB_INPUT_INTERVAL := 1.0 / 60.0
 const INPUT_TIMEOUT_MS := 500
 const ROUND_DURATION := 180.0
 const COUNTDOWN_DURATION := 3.0
@@ -201,6 +201,8 @@ var connection_generation := 0
 var last_snapshot_received := 0
 var local_profile_scope := ""
 var next_match_render_msec := 0
+var next_web_quality_check_msec := 0
+var web_render_scale_reduced := false
 var local_prediction_movement := Vector2.ZERO
 var local_prediction_aim := Vector2.RIGHT
 var local_prediction_active := false
@@ -3058,6 +3060,8 @@ func receive_room_roster(roster: PackedStringArray) -> void:
 func _server_snapshot_interval() -> float:
 	if not hosted_ready_path.is_empty() and phase in ["lobby", "finished"]:
 		return 0.2
+	if multiplayer.multiplayer_peer is WebSocketMultiplayerPeer:
+		return 1.0 / 30.0
 	return INPUT_INTERVAL
 
 
@@ -3635,6 +3639,13 @@ func _process(delta: float) -> void:
 		var render_world := not OS.has_feature("web") or web_room_backdrop == null or not web_room_backdrop.visible
 		var render_frame := true
 		if OS.has_feature("web"):
+			var now_msec := Time.get_ticks_msec()
+			if now_msec >= next_web_quality_check_msec:
+				next_web_quality_check_msec = now_msec + 2000
+				var poor_pacing := bool(JavaScriptBridge.eval("window.deadzoneFramePacing?.isPoor() === true"))
+				if poor_pacing != web_render_scale_reduced:
+					web_render_scale_reduced = poor_pacing
+					modern_view.set_graphics_quality(graphics_quality)
 			var render_target := modern_view.get_viewport() as SubViewport
 			var now := Time.get_ticks_msec()
 			var update_mode := SubViewport.UPDATE_DISABLED
