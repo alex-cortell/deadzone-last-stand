@@ -50,3 +50,9 @@ Antes de publicar, revisa la exposición del gateway, el certificado y las polí
 ### Cliente nativo
 
 El cliente nativo conserva ENet UDP por defecto. Un lanzador que ya conozca la invitación puede pasar `--secure-room=wss://juego.example.com/RUTA_PRIVADA/socket` después del separador `--` para entrar directamente a la misma sala que el navegador. Si también configura `--connect=HOST_ENET` o `--connect-port=PUERTO_ENET`, prueba ese destino ENet primero y cambia a WSS al fallar la conexión. Los perfiles nativos WSS se guardan por origen. ENet y WSS corresponden a procesos/salas independientes si se ejecutan ambos servidores. Para jugar todos juntos usad el mismo destino web/WSS.
+
+## Edición pública en GitHub Pages
+
+[DEADZONE en GitHub Pages](https://alex-cortell.github.io/deadzone-last-stand/) aloja la partida individual con bots y vista táctica. Pulsa **Battle Royale 3D** para entrar. WASD mueve, el ratón apunta, Espacio salta del transporte, F abre el paracaídas, E interactúa y Esc vuelve al menú. Al terminar, Enter inicia otra ronda. La sala con amigos sigue usando el alojamiento WSS descrito arriba.
+
+GitHub Actions exporta el cliente y publica el artefacto de Pages desde `main`. Los archivos WASM y PCK se generan durante el despliegue. [Configuración de GitHub Pages](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site)

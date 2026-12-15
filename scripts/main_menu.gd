@@ -291,9 +291,18 @@ func _render_section(section: String, animate: bool) -> void:
 		tween.tween_property(section_content, "modulate:a", 1.0, 0.28)
 
 
+func _is_pages_build() -> bool:
+	return OS.has_feature("web") and bool(JavaScriptBridge.eval(
+		"window.location.hostname.endsWith('.github.io')"
+	))
+
+
 func _render_play() -> void:
 	section_description.text = "IRON DISTRICT / TERCERA PERSONA"
-	preview_status.text = ("Sala multijugador desde el navegador." if OS.has_feature("web") else "Partida individual local con bots.")
+	preview_status.text = "Sala multijugador desde el navegador." if OS.has_feature("web") else "Partida individual local con bots."
+	if _is_pages_build():
+		section_description.text = "IRON DISTRICT / VISTA TÁCTICA"
+		preview_status.text = "Partida individual contra bots. Juega con teclado y ratón."
 	_add_content_button("BATTLE ROYALE 3D", _play_battle_royale, true, 52)
 
 
@@ -586,6 +595,10 @@ func _save_preview() -> void:
 
 
 func _play_battle_royale() -> void:
+	if _is_pages_build():
+		get_tree().set_meta("pages_solo_match", true)
+		open_scene(BATTLE_ROYALE)
+		return
 	if launching_match:
 		return
 	launching_match = true

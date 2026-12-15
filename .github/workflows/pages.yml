@@ -1,0 +1,59 @@
+name: Publicar DEADZONE en Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: deadzone-pages
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    env:
+      GODOT_VERSION: 4.7.2
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/configure-pages@v5
+      - name: Preparar Godot
+        run: |
+          set -euo pipefail
+          release="$GODOT_VERSION-stable"
+          base="https://github.com/godotengine/godot-builds/releases/download/$release"
+          engine="Godot_v${release}_linux.x86_64"
+          curl --retry 3 -fsSL "$base/$engine.zip" -o "$RUNNER_TEMP/godot.zip"
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP"
+          curl --retry 3 -fsSL "$base/Godot_v${release}_export_templates.tpz" -o "$RUNNER_TEMP/templates.zip"
+          templates="$HOME/.local/share/godot/export_templates/$GODOT_VERSION.stable"
+          mkdir -p "$templates"
+          unzip -j "$RUNNER_TEMP/templates.zip" templates/web_nothreads_release.zip -d "$templates"
+          mv "$RUNNER_TEMP/$engine" "$RUNNER_TEMP/deadzone-godot"
+      - name: Exportar la versión web
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/deadzone-site"
+          site="$RUNNER_TEMP/deadzone-site"
+          godot="$RUNNER_TEMP/deadzone-godot"
+          "$godot" --headless --path . --editor --import
+          "$godot" --headless --path . --export-release "Web Local" "$site/index.html"
+          test -s "$site/index.wasm"
+          test -s "$site/index.pck"
+          cp LICENSES.md "$site/LICENSES.md"
+          for file in LICENSE.txt COPYRIGHT.txt; do
+            curl --retry 3 -fsSL "https://raw.githubusercontent.com/godotengine/godot/$GODOT_VERSION-stable/$file" -o "$site/Godot-$file"
+          done
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: ${{ runner.temp }}/deadzone-site
+      - uses: actions/deploy-pages@v4
+        id: deployment

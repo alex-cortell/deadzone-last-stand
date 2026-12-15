@@ -161,6 +161,7 @@ var pending_reward_timer := 0.0
 var pending_recovery_blocked := false
 var modern_view: Node3D
 var reference_mode := false
+var pages_solo := false
 var graphics_quality := "medium"
 var graphics_selector: OptionButton
 var graphics_label: Label
@@ -203,7 +204,10 @@ func _ready() -> void:
 	arena.show_behind_parent = true
 	add_child(arena)
 	var args := OS.get_cmdline_user_args()
-	reference_mode = not OS.has_feature("dedicated_server") and (bool(get_meta("reference_mode", false)) or args.has("--reference"))
+	pages_solo = OS.has_feature("web") and bool(get_tree().get_meta("pages_solo_match", false))
+	if pages_solo:
+		get_tree().remove_meta("pages_solo_match")
+	reference_mode = not OS.has_feature("dedicated_server") and (bool(get_meta("reference_mode", false)) or args.has("--reference") or pages_solo)
 	server_mode = OS.has_feature("dedicated_server") or args.has("--server") or reference_mode
 	full_match_test_mode = server_mode and args.has("--test-full-match")
 	var bind_address := "127.0.0.1"
@@ -344,7 +348,7 @@ func build_hud() -> void:
 	smoke_layer.z_index = 5
 	add_child(smoke_layer)
 	smoke_layer.visible = not use_3d_view
-	if OS.has_feature("web") or "--web-client" in OS.get_cmdline_user_args() or (not connection_endpoints.is_empty() and connection_endpoints.back().has("url")):
+	if not pages_solo and (OS.has_feature("web") or "--web-client" in OS.get_cmdline_user_args() or (not connection_endpoints.is_empty() and connection_endpoints.back().has("url"))):
 		web_room_panel = preload("res://scripts/web_room_panel.gd").new()
 		canvas.add_child(web_room_panel)
 		web_room_panel.start_requested.connect(func(): request_start.rpc_id(1))
@@ -510,6 +514,8 @@ func _start_reference_match() -> void:
 	owner_id = 1
 	fill_bots = true
 	start_round()
+	if pages_solo:
+		return
 	var reference_spawns := [
 		Vector2(-820, -620), Vector2(-730, -610), Vector2(-900, -535),
 		Vector2(-520, -300), Vector2(480, -350), Vector2(-500, 520),
@@ -1570,7 +1576,16 @@ func _physics_process(delta: float) -> void:
 				else:
 					phase = "lobby"
 		send_timer += delta
-		if not reference_mode and send_timer >= INPUT_INTERVAL:
+		if pages_solo and send_timer >= INPUT_INTERVAL:
+			send_timer = 0.0
+			latest_snapshot = make_snapshot()
+			snapshots = latest_snapshot.players
+			connection_message = "WASD: MOVER  /  RATÓN: APUNTAR  /  CLIC: DISPARAR  /  E: INTERACTUAR  /  ESC: MENÚ"
+			if phase == "deployment":
+				connection_message = "ESPACIO: SALTAR  /  F: PARACAÍDAS  /  WASD: DIRIGIR"
+			elif phase == "finished":
+				connection_message = ("VICTORIA" if winner_id == 1 else "PARTIDA TERMINADA") + "  /  ENTER: REPETIR  /  ESC: MENÚ"
+		elif not reference_mode and send_timer >= INPUT_INTERVAL:
 			send_timer = 0.0
 			if not participants.is_empty():
 				send_snapshot(make_snapshot())
@@ -3467,7 +3482,7 @@ func _process(delta: float) -> void:
 			tracer_revision += 1
 	queue_redraw()
 	if royale_hud != null:
-		var own: Dictionary = snapshots.get(multiplayer.get_unique_id(), {}) if connected else {}
+		var own: Dictionary = snapshots.get(followed, {}) if connected or pages_solo else {}
 		var help_text := ""
 		if phase == "playing" and own.get("alive", false) and float(own.get("ground_height", 0.0)) <= 0.85:
 			var height := float(own.get("ground_height", 0.0))
@@ -3482,7 +3497,7 @@ func _process(delta: float) -> void:
 		royale_hud.set_match_state(latest_snapshot, hud_player, modern_view.orbit_yaw, help_text, delta)
 		var showing_results := result_overlay != null and result_overlay.visible
 		status.visible = not showing_results and (not royale_hud.visible or (
-			not royale_hud.map_open and (phase == "deployment" or not own.get("alive", false))
+			not royale_hud.map_open and (phase == "deployment" or not own.get("alive", false) or pages_solo)
 		))
 	if web_room_panel != null and web_room_panel.visible and (not connected or not profile_authenticated):
 		status.hide()
