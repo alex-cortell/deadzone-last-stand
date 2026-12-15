@@ -56,3 +56,9 @@ El cliente nativo conserva ENet UDP por defecto. Un lanzador que ya conozca la i
 [DEADZONE en GitHub Pages](https://alex-cortell.github.io/deadzone-last-stand/) aloja la partida individual con bots y vista táctica. Pulsa **Battle Royale 3D** para entrar. WASD mueve, el ratón apunta, Espacio salta del transporte, F abre el paracaídas, E interactúa y Esc vuelve al menú. Al terminar, Enter inicia otra ronda. La sala con amigos sigue usando el alojamiento WSS descrito arriba.
 
 GitHub Actions exporta el cliente y publica el artefacto de Pages desde `main`. Los archivos WASM y PCK se generan durante el despliegue. [Configuración de GitHub Pages](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site)
+
+## Contenedor para Render gratuito
+
+`render.yaml` configura una instancia web Free con Docker. El proxy TLS de Render publica únicamente el gateway. Godot permanece en loopback. La variable de entorno `DEADZONE_WEB_INVITE` debe contener entre 32 y 64 caracteres alfanuméricos, guiones o guiones bajos. Es la clave de acceso incluida en la URL de la sala. Conserva su valor al reiniciar el servicio. Usa `https://<dominio-del-servicio>/<invitación>/` para entrar y compartir la sala con los compañeros.
+
+El endpoint público `/healthz` comprueba si Godot acepta conexiones. En el plan Free, el primer acceso tras inactividad puede tardar y el disco es efímero. Los perfiles de este despliegue son temporales. [Plan gratuito de Render](https://render.com/docs/free)

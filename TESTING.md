@@ -288,3 +288,5 @@ sh tests/run_web_transport_test.sh /ruta/absoluta/a/godot
 ```
 
 Requiere Node.js y OpenSSL. Arranca Godot y el gateway en loopback, y un proxy WSS con un certificado de prueba confiado únicamente dentro del proyecto temporal. Dos procesos cliente prueban ENet contra un receptor que descarta todo UDP, cambian a WSS con 100 ms añadidos en cada sentido, se autentican y ven el mismo roster. Tras un reinicio del servidor, ambos recuperan su perfil y el roster, inician una ronda y reciben el estado autoritativo de despliegue y de los dos jugadores. Se verifican los tres marcadores `PASS: WSS ...` de ambos clientes y el estado de salud antes y durante el corte. Esta prueba local no implica que una Wi‑Fi institucional permita el dominio o WSS.
+
+El workflow **Validar el contenedor multijugador** construye la imagen Linux, espera a Godot, comprueba los assets con invitación y verifica que el gateway admite el upgrade WebSocket. El runner publica el puerto de prueba exclusivamente en loopback.

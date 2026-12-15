@@ -9,11 +9,19 @@ const root = path.resolve(process.argv[2] || 'build/web-client');
 const invite = process.env.DEADZONE_WEB_INVITE || crypto.randomBytes(24).toString('base64url');
 if (!/^[\w-]{32,64}$/.test(invite)) throw new Error('Invalid invite format');
 const prefix = '/' + invite + '/';
+const gatewayHost = process.env.DEADZONE_GATEWAY_HOST || '127.0.0.1';
+if (!['127.0.0.1', '0.0.0.0'].includes(gatewayHost)) throw new Error('Invalid gateway host');
+if (gatewayHost === '0.0.0.0' && !process.env.DEADZONE_WEB_INVITE) {
+  throw new Error('A stable invitation is required when the gateway is exposed');
+}
 const gatewayPort = Number(process.env.DEADZONE_GATEWAY_PORT || '19093');
 if (!Number.isInteger(gatewayPort) || gatewayPort < 1 || gatewayPort > 65535) {
   throw new Error('Invalid gateway port');
 }
 const assets = new Map([
+  ['LICENSES.md', 'text/plain; charset=utf-8'],
+  ['Godot-LICENSE.txt', 'text/plain; charset=utf-8'],
+  ['Godot-COPYRIGHT.txt', 'text/plain; charset=utf-8'],
   ['index.html', 'text/html; charset=utf-8'],
   ['index.js', 'text/javascript; charset=utf-8'],
   ['index.wasm', 'application/wasm'],
@@ -45,7 +53,7 @@ function checkGameServer(response) {
 
 const server = http.createServer((request, response) => {
   const target = request.url.split('?')[0];
-  if (request.method === 'GET' && target === prefix + 'health') {
+  if (request.method === 'GET' && (target === prefix + 'health' || (gatewayHost === '0.0.0.0' && target === '/healthz'))) {
     checkGameServer(response);
     return;
   }
@@ -139,4 +147,7 @@ server.on('upgrade', (request, browser, head) => {
   upstream.end();
 });
 
-server.listen(gatewayPort, '127.0.0.1', () => console.log('WEB_ROOM_PATH=' + prefix));
+server.listen(gatewayPort, gatewayHost, () => {
+  if (gatewayHost === '127.0.0.1') console.log('WEB_ROOM_PATH=' + prefix);
+  else console.log('DEADZONE gateway listening');
+});

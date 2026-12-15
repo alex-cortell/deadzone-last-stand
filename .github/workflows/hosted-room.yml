@@ -1,0 +1,41 @@
+name: Validar el contenedor multijugador
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - Dockerfile
+      - .dockerignore
+      - render.yaml
+      - scripts/web_room_gateway.cjs
+      - scripts/start_hosted_room.sh
+      - .github/workflows/hosted-room.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  smoke-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compilar imagen
+        run: docker build -t deadzone-test .
+      - name: Comprobar carga, invitación y upgrade
+        shell: bash
+        run: |
+          set -euo pipefail
+          invite=$(openssl rand -hex 24)
+          origin=http://127.0.0.1:19093
+          docker run -d --name deadzone-test -p 127.0.0.1:19093:10000 \
+            -e "DEADZONE_WEB_INVITE=$invite" deadzone-test
+          trap 'docker logs deadzone-test; docker rm -f deadzone-test' EXIT
+          test "$(curl --retry 15 --retry-all-errors --retry-delay 1 -fsS "$origin/healthz")" = DEADZONE_READY
+          curl -fsSI "$origin/$invite/index.wasm" | grep -iq 'content-type: application/wasm'
+          test "$(curl -s -o /dev/null -w '%{http_code}' "$origin/index.wasm")" = 404
+          status=$(curl --http1.1 -s --max-time 2 -o /dev/null -w '%{http_code}' \
+            -H "Origin: $origin" -H 'Connection: Upgrade' -H 'Upgrade: websocket' \
+            -H 'Sec-WebSocket-Version: 13' -H 'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==' \
+            "$origin/$invite/socket" || test "$?" -eq 28)
+          test "$status" = 101
