@@ -199,6 +199,7 @@ var reconnect_at := 0
 var connection_generation := 0
 var last_snapshot_received := 0
 var local_profile_scope := ""
+var next_match_render_msec := 0
 
 
 var lan_match: Dictionary = {}
@@ -3553,7 +3554,8 @@ func _process(delta: float) -> void:
 			var previous_position := actor.position
 			actor.position = actor.position.lerp(snapshots[id].position, 1.0 - exp(-24.0 * delta))
 			actor.velocity = (actor.position - previous_position) / delta if delta > 0.0 else Vector2.ZERO
-			actor.update_visual(delta)
+			if modern_view == null:
+				actor.update_visual(delta)
 	var followed := 1 if reference_mode else (multiplayer.get_unique_id() if connected else 0)
 	if match_audio != null:
 		var audio_phase := phase if followed != 0 else "lobby"
@@ -3609,12 +3611,18 @@ func _process(delta: float) -> void:
 			Input.mouse_mode = mouse_mode
 	if modern_view != null:
 		var render_world := not OS.has_feature("web") or web_room_backdrop == null or not web_room_backdrop.visible
+		var render_frame := true
 		if OS.has_feature("web"):
 			var render_target := modern_view.get_viewport() as SubViewport
-			var update_mode := SubViewport.UPDATE_ALWAYS if render_world else SubViewport.UPDATE_DISABLED
+			var now := Time.get_ticks_msec()
+			var update_mode := SubViewport.UPDATE_DISABLED
+			render_frame = render_world and now >= next_match_render_msec
+			if render_frame:
+				next_match_render_msec = now + 33
+				update_mode = SubViewport.UPDATE_ONCE
 			if render_target.render_target_update_mode != update_mode:
 				render_target.render_target_update_mode = update_mode
-		if render_world:
+		if render_world and render_frame:
 			modern_view.sync_from_game(self, delta)
 
 
